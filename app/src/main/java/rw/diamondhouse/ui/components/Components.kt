@@ -86,7 +86,7 @@ fun DhCard(
     val shape = RoundedCornerShape(21.dp)
     Column(
         modifier
-            .shadow(6.dp, shape, ambientColor = Color(0x14172441), spotColor = Color(0x14172441))
+            .shadow(10.dp, shape, ambientColor = Dh.ShadowAmbient, spotColor = Dh.ShadowSpot)
             .clip(shape)
             .background(Dh.Card)
             .then(if (onClick != null) Modifier.pressable(onClick) else Modifier)

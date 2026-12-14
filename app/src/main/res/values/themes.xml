@@ -5,5 +5,5 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowLightStatusBar">true</item>
     </style>
-    <color name="canvas">#F6F7FA</color>
+    <color name="canvas">#F0F1F5</color>
 </resources>

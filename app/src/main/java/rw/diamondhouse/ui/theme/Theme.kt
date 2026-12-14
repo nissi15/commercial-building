@@ -17,7 +17,7 @@ import rw.diamondhouse.R
 
 /** Soft Monochrome palette, taken from the prototype's style.css. */
 object Dh {
-    val Canvas = Color(0xFFF6F7FA)
+    val Canvas = Color(0xFFF0F1F5)
     val Card = Color.White
     val Ink = Color(0xFF0C0C0F)
     val Text = Color(0xFF121216)
@@ -34,6 +34,9 @@ object Dh {
     val WarnBg = Color(0xFFFCEBD9)
     val Warn = Color(0xFF8A4B12)
     val GaugeEmpty = Color(0xFFE6E7EB)
+    /** Soft card shadow, like the prototype's `0 5px 18px -4px #17244112`. */
+    val ShadowSpot = Color(0x2E172441)
+    val ShadowAmbient = Color(0x14172441)
 }
 
 @OptIn(ExperimentalTextApi::class)

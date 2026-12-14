@@ -55,7 +55,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) 
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier.fillMaxWidth()
-            .shadow(3.dp, shape, ambientColor = Color(0x10172441), spotColor = Color(0x10172441))
+            .shadow(6.dp, shape, ambientColor = Dh.ShadowAmbient, spotColor = Dh.ShadowSpot)
             .clip(shape).background(Dh.Card).padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {

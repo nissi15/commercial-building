@@ -105,7 +105,7 @@ private fun androidx.compose.foundation.layout.BoxScope.FloatingNav(current: Str
             .navigationBarsPadding()
             .padding(bottom = 14.dp)
             .width(300.dp)
-            .shadow(14.dp, CircleShape, ambientColor = Color(0x1A21293D), spotColor = Color(0x1A21293D))
+            .shadow(18.dp, CircleShape, ambientColor = Color(0x1F21293D), spotColor = Color(0x4021293D))
             .clip(CircleShape)
             .background(Color.White)
             .padding(horizontal = 9.dp, vertical = 6.dp),
