@@ -31,7 +31,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
-import rw.diamondhouse.data.SampleData
+import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.DhCard
 import rw.diamondhouse.ui.components.Money
@@ -42,7 +42,8 @@ import rw.diamondhouse.ui.components.pressable
 import rw.diamondhouse.ui.theme.Dh
 
 @Composable
-fun HomeScreen(open: (String) -> Unit) {
+fun HomeScreen(books: Books, open: (String) -> Unit) {
+    val month = books.current
     TabPage {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Diamond House", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
@@ -52,13 +53,13 @@ fun HomeScreen(open: (String) -> Unit) {
         DhCard(padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp), spacing = 0.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).pressable { open("Statement period") }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(SampleData.MONTH, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp))
+                    Text(month.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp))
                     Icon(Lucide.ChevronDown, null, modifier = Modifier.size(18.dp))
                 }
                 Tag("Synced", TagTone.Good, Lucide.Check)
             }
             Spacer(Modifier.height(22.dp))
-            Money(SampleData.RENT_COLLECTED)
+            Money(month.received)
             Spacer(Modifier.height(6.dp))
             Text("Rent collected", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(22.dp))
@@ -66,25 +67,25 @@ fun HomeScreen(open: (String) -> Unit) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Stat(Lucide.DoorClosed, SampleData.vacant.size.toString(), "Vacant rooms", Modifier.weight(1f)) { open("Rooms") }
-            Stat(Lucide.Wrench, SampleData.OPEN_REPAIRS.toString(), "Open repairs", Modifier.weight(1f)) { open("Maintenance") }
+            Stat(Lucide.DoorClosed, books.vacant.size.toString(), "Vacant rooms", Modifier.weight(1f)) { open("Rooms") }
+            Stat(Lucide.Wrench, books.openRepairs.toString(), "Open repairs", Modifier.weight(1f)) { open("Maintenance") }
         }
 
         DhCard(onClick = { open("Rent status") }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Rent status", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Text("${SampleData.paidCount} of ${SampleData.tenants.size}", style = MaterialTheme.typography.bodyMedium)
+                Text("${books.paidCount} of ${books.tenants.size}", style = MaterialTheme.typography.bodyMedium)
                 Icon(Lucide.ChevronRight, null, tint = Dh.Muted, modifier = Modifier.size(18.dp))
             }
-            Gauge(SampleData.paidCount, SampleData.tenants.size)
+            Gauge(books.paidCount, books.tenants.size)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            ChartCard(Lucide.Clock, "Payments due", SampleData.outstanding, Modifier.weight(1f), { open("Payments due") }) {
-                AreaLine(SampleData.dueTrend)
+            ChartCard(Lucide.Clock, "Payments due", books.outstanding, Modifier.weight(1f), { open("Payments due") }) {
+                AreaLine(books.dueTrend)
             }
-            ChartCard(Lucide.ChartNoAxesColumn, "Expenses", SampleData.EXPENSES_TOTAL, Modifier.weight(1f), { open("Expenses") }) {
-                Bars(SampleData.expenseBars)
+            ChartCard(Lucide.ChartNoAxesColumn, "Expenses", month.expenses, Modifier.weight(1f), { open("Expenses") }) {
+                Bars(books.expensesIn(month.month).map { it.amount })
             }
         }
 
@@ -141,8 +142,9 @@ fun Gauge(filled: Int, total: Int, perRow: Int = 15) {
 
 @Composable
 private fun AreaLine(values: List<Long>) {
+    if (values.size < 2) return
     Canvas(Modifier.fillMaxWidth().height(52.dp)) {
-        val max = values.max().toFloat()
+        val max = values.max().coerceAtLeast(1).toFloat()
         val step = size.width / (values.size - 1)
         val points = values.mapIndexed { i, v -> Offset(i * step, size.height * (1f - v / max * 0.85f)) }
         val line = Path().apply {
@@ -160,8 +162,9 @@ private fun AreaLine(values: List<Long>) {
 
 @Composable
 private fun Bars(values: List<Long>) {
+    if (values.isEmpty()) return
     Canvas(Modifier.fillMaxWidth().height(52.dp)) {
-        val max = values.max().toFloat()
+        val max = values.max().coerceAtLeast(1).toFloat()
         val gap = 6.dp.toPx()
         val w = (size.width - gap * (values.size - 1)) / values.size
         values.forEachIndexed { i, v ->

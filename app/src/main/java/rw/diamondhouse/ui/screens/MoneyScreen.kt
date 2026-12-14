@@ -38,8 +38,9 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
-import rw.diamondhouse.data.MonthSummary
-import rw.diamondhouse.data.SampleData
+import rw.diamondhouse.domain.Books
+import rw.diamondhouse.domain.MonthSummary
+import java.time.format.DateTimeFormatter
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.DhCard
 import rw.diamondhouse.ui.components.ListCard
@@ -54,10 +55,10 @@ import rw.diamondhouse.ui.icons.Lucide
 import rw.diamondhouse.ui.theme.Dh
 
 @Composable
-fun MoneyScreen(open: (String) -> Unit) {
-    val months = SampleData.months
+fun MoneyScreen(books: Books, open: (String) -> Unit) {
+    val months = books.months
     var picked by rememberSaveable { mutableIntStateOf(months.lastIndex) }
-    val month = months[picked]
+    val month = months[picked.coerceIn(0, months.lastIndex)]
 
     TabPage {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp).zIndex(1f), verticalAlignment = Alignment.Top) {
@@ -66,9 +67,9 @@ fun MoneyScreen(open: (String) -> Unit) {
             CircleButton(Lucide.ReceiptText, "All receipts", { open("All receipts") })
         }
 
-        MonthPicker(months.map { it.short + " " + it.label.takeLast(4) }, picked, { picked = it })
+        MonthPicker(months.map { it.short + " " + it.month.year }, months.indexOf(month), { picked = it })
 
-        CollectionChart(months, picked) { picked = it }
+        CollectionChart(months, months.indexOf(month)) { picked = it }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             MiniStat(Lucide.Clock, "Outstanding", rwfShort(month.outstanding), Modifier.weight(1f)) { open("Payments due") }
@@ -83,16 +84,16 @@ fun MoneyScreen(open: (String) -> Unit) {
         if (month.closed) {
             ListCard(listOf(month)) { m ->
                 ListRow(
-                    "${m.label} is closed", "${m.payments} payments · ${rwf(m.collected)} RWF",
+                    "${m.label} is closed", "${m.payments} payments · ${rwf(m.received)} RWF",
                     Lucide.CalendarCheck, onClick = { open("Closed statement") }, chevron = true,
                 )
             }
         } else {
-            ListCard(SampleData.recentPayments) { p ->
-                ListRow(p.tenant, "${p.date} · ${p.method}", Lucide.ArrowDownLeft, onClick = { open("Receipt") }) {
+            ListCard(books.paymentsIn(month.month).take(3)) { p ->
+                ListRow(p.tenant, "${p.receivedOn.format(dayMonthYear)} · ${p.method}", Lucide.ArrowDownLeft, onClick = { open("Receipt") }) {
                     Column(horizontalAlignment = Alignment.End) {
                         Text(rwf(p.amount), style = MaterialTheme.typography.titleSmall)
-                        Text(p.receipt, style = MaterialTheme.typography.bodySmall)
+                        Text(p.receiptNo, style = MaterialTheme.typography.bodySmall)
                     }
                 }
             }
@@ -107,14 +108,14 @@ fun MoneyScreen(open: (String) -> Unit) {
 @Composable
 private fun CollectionChart(months: List<MonthSummary>, picked: Int, onPick: (Int) -> Unit) {
     val month = months[picked]
-    val percent = (month.collected * 100 / month.expected).toInt()
+    val percent = month.percent
     DhCard(padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 16.dp), spacing = 0.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Rent collected", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Legend()
         }
         Spacer(Modifier.height(6.dp))
-        Money(month.collected, size = 30.sp)
+        Money(month.received, size = 30.sp)
         Spacer(Modifier.height(2.dp))
         Text(
             "$percent% of ${rwf(month.expected)} RWF expected",
@@ -122,7 +123,7 @@ private fun CollectionChart(months: List<MonthSummary>, picked: Int, onPick: (In
         )
         Spacer(Modifier.height(18.dp))
 
-        val max = months.maxOf { maxOf(it.collected, it.expected) }.toFloat() * 1.05f
+        val max = months.maxOf { maxOf(it.received, it.expected) }.coerceAtLeast(1).toFloat() * 1.05f
         Canvas(
             Modifier.fillMaxWidth().height(130.dp)
                 .semantics { contentDescription = "Rent collected per month, last ${months.size} months" }
@@ -132,9 +133,9 @@ private fun CollectionChart(months: List<MonthSummary>, picked: Int, onPick: (In
         ) {
             val slot = size.width / months.size
             val barW = slot * 0.46f
-            val expectedY = size.height * (1f - months.first().expected / max)
+            val expectedY = size.height * (1f - month.expected / max)
             months.forEachIndexed { i, m ->
-                val h = size.height * (m.collected / max)
+                val h = size.height * (m.received / max)
                 drawRoundRect(
                     if (i == picked) Dh.Primary else Color(0xFFD5D6DB),
                     Offset(i * slot + (slot - barW) / 2, size.height - h), Size(barW, h),
@@ -184,3 +185,5 @@ private fun MiniStat(
         Text(label, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp))
     }
 }
+
+private val dayMonthYear: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.UK)

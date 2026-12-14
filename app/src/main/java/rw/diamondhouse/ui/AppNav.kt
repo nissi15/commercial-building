@@ -32,6 +32,8 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
@@ -54,7 +56,8 @@ private val tabs = listOf(
 )
 
 @Composable
-fun DiamondHouseApp() {
+fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Factory)) {
+    val books by vm.books.collectAsStateWithLifecycle()
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val current = entry?.destination?.route
@@ -66,10 +69,10 @@ fun DiamondHouseApp() {
             enterTransition = { fadeIn(tween(160)) }, exitTransition = { fadeOut(tween(120)) },
             popEnterTransition = { fadeIn(tween(160)) }, popExitTransition = { fadeOut(tween(120)) },
         ) {
-            composable("home") { HomeScreen(open) }
-            composable("tenants") { TenantsScreen(open) }
-            composable("money") { MoneyScreen(open) }
-            composable("more") { MoreScreen(open) }
+            composable("home") { books?.let { HomeScreen(it, open) } }
+            composable("tenants") { books?.let { TenantsScreen(it, open) } }
+            composable("money") { books?.let { MoneyScreen(it, open) } }
+            composable("more") { books?.let { MoreScreen(it, open) } }
             composable("screen/{title}") { e ->
                 ComingSoonScreen(e.arguments?.getString("title").orEmpty()) { nav.popBackStack() }
             }

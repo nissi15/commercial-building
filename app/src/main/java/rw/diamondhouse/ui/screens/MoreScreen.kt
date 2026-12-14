@@ -11,7 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
-import rw.diamondhouse.data.SampleData
+import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.ListCard
 import rw.diamondhouse.ui.components.ListRow
@@ -19,15 +19,15 @@ import rw.diamondhouse.ui.components.ListRow
 private data class Entry(val title: String, val icon: ImageVector, val value: String? = null, val subtitle: String? = null)
 
 @Composable
-fun MoreScreen(open: (String) -> Unit) {
+fun MoreScreen(books: Books, open: (String) -> Unit) {
     TabPage {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("More", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
             CircleButton(Lucide.UserRound, "Account", { open("Account") })
         }
         Section("Building", listOf(
-            Entry("Rooms", Lucide.DoorOpen, SampleData.rooms.size.toString()),
-            Entry("Maintenance", Lucide.Wrench, "${SampleData.OPEN_REPAIRS} open"),
+            Entry("Rooms", Lucide.DoorOpen, books.rooms.size.toString()),
+            Entry("Maintenance", Lucide.Wrench, "${books.openRepairs} open"),
             Entry("Agreements", Lucide.ScrollText),
             Entry("Documents", Lucide.Files),
         ), open)

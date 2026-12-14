@@ -1,0 +1,210 @@
+package rw.diamondhouse.domain
+
+import rw.diamondhouse.data.db.AgreementEntity
+import rw.diamondhouse.data.db.AgreementRoomEntity
+import rw.diamondhouse.data.db.Channel
+import rw.diamondhouse.data.db.ClosedMonthEntity
+import rw.diamondhouse.data.db.ExpenseEntity
+import rw.diamondhouse.data.db.PaymentEntity
+import rw.diamondhouse.data.db.RentChangeEntity
+import rw.diamondhouse.data.db.RentChangeKind
+import rw.diamondhouse.data.db.RepairEntity
+import rw.diamondhouse.data.db.RepairStatus
+import rw.diamondhouse.data.db.RoomEntity
+import rw.diamondhouse.data.db.TenantEntity
+import java.time.LocalDate
+import java.time.YearMonth
+import java.time.format.TextStyle
+import java.util.Locale
+
+/** Everything stored on the phone, as read from the database. */
+data class Records(
+    val rooms: List<RoomEntity> = emptyList(),
+    val tenants: List<TenantEntity> = emptyList(),
+    val agreements: List<AgreementEntity> = emptyList(),
+    val agreementRooms: List<AgreementRoomEntity> = emptyList(),
+    val rentChanges: List<RentChangeEntity> = emptyList(),
+    val payments: List<PaymentEntity> = emptyList(),
+    val expenses: List<ExpenseEntity> = emptyList(),
+    val repairs: List<RepairEntity> = emptyList(),
+    val closedMonths: List<ClosedMonthEntity> = emptyList(),
+)
+
+data class TenantRow(
+    val id: Long,
+    val name: String,
+    /** Room codes joined, e.g. "A12" or "B01, B02". */
+    val room: String,
+    val monthlyRent: Long,
+    /** Positive: owes. Negative: in credit. */
+    val balance: Long,
+    val dueDay: Int,
+    val channel: Channel,
+    /** This month's rent. */
+    val status: RentStatus,
+    val late: Boolean,
+)
+
+data class MonthSummary(
+    val month: YearMonth,
+    /** Payments received this month, by payment date. */
+    val received: Long,
+    /** Rent for this month that has been settled, whenever it was paid. */
+    val covered: Long,
+    /** Rent charged for this month. */
+    val expected: Long,
+    /** What tenants owed at the end of this month (or today, for the current month). */
+    val outstanding: Long,
+    val expenses: Long,
+    val payments: Int,
+    val closed: Boolean,
+) {
+    val label: String get() = month.month.getDisplayName(TextStyle.FULL, Locale.UK) + " " + month.year
+    val short: String get() = month.month.getDisplayName(TextStyle.SHORT, Locale.UK).take(3)
+    /** Share of expected rent that was received, 0 when nothing was expected. */
+    val percent: Int get() = if (expected == 0L) 0 else (received * 100 / expected).toInt()
+}
+
+data class PaymentRow(
+    val id: Long,
+    val receiptNo: String,
+    val tenantId: Long,
+    val tenant: String,
+    val room: String,
+    val receivedOn: LocalDate,
+    val method: String,
+    val amount: Long,
+    val reversed: Boolean,
+)
+
+/** The figures every screen shows, worked out from [Records] with the [Ledger] rules. */
+class Books(
+    val today: LocalDate,
+    val tenants: List<TenantRow>,
+    /** Oldest first, ending with the current month. */
+    val months: List<MonthSummary>,
+    val rooms: List<String>,
+    val vacant: List<String>,
+    val openRepairs: Int,
+    /** Newest first, reversals included (they are shown as reversed). */
+    val payments: List<PaymentRow>,
+    val expenses: List<ExpenseEntity>,
+    /** What was still owed for this month's rent at points from the 1st to today. */
+    val dueTrend: List<Long>,
+) {
+    val current: MonthSummary get() = months.last()
+    val outstanding: Long get() = tenants.sumOf { it.balance.coerceAtLeast(0) }
+    val dueCount: Int get() = tenants.count { it.balance > 0 }
+    /** Tenants whose rent for this month is fully paid. */
+    val paidCount: Int get() = tenants.count { it.status == RentStatus.Paid }
+
+    fun paymentsIn(month: YearMonth) = payments.filter { YearMonth.from(it.receivedOn) == month && !it.reversed }
+    fun expensesIn(month: YearMonth) = expenses.filter { YearMonth.from(it.spentOn) == month }.sortedBy { it.spentOn }
+
+    companion object {
+        fun from(r: Records, today: LocalDate): Books {
+            val current = YearMonth.from(today)
+            val active = r.tenants.filterNot { it.archived }
+            val changes = r.rentChanges.map { it.toDomain() }
+            val payments = r.payments.map { it.toDomain() }
+            val roomsOf = r.agreementRooms.groupBy({ it.agreementId }, { it.roomCode })
+
+            // One agreement per tenant for now: the most recent one.
+            val lease = r.agreements.groupBy { it.tenantId }.mapValues { (_, list) -> list.maxBy { it.start } }
+            val leases = lease.mapValues { (_, a) -> a.toLease() }
+
+            val rows = active.mapNotNull { t ->
+                val a = lease[t.id] ?: return@mapNotNull null
+                val l = leases.getValue(t.id)
+                val s = Ledger.statement(l, changes, payments, current)
+                val line = s.line(current) ?: MonthLine(current, 0, 0)
+                TenantRow(
+                    id = t.id, name = t.name,
+                    room = roomsOf[a.id].orEmpty().sorted().joinToString(", "),
+                    monthlyRent = Ledger.charge(l, changes, current).takeIf { it > 0 } ?: a.monthlyRent,
+                    balance = s.balance, dueDay = a.dueDay, channel = t.channel,
+                    status = line.status, late = Ledger.isLate(l, line, today),
+                )
+            }
+
+            val first = listOfNotNull(
+                r.agreements.minOfOrNull { YearMonth.from(it.start) },
+                r.payments.minOfOrNull { YearMonth.from(it.receivedOn) },
+            ).minOrNull()?.coerceAtMost(current) ?: current
+            val monthList = generateSequence(first) { it.plusMonths(1) }.takeWhile { it <= current }.toList()
+            val closed = r.closedMonths.map { it.month }.toSet()
+            val allocations = leases.values.flatMap { Ledger.allocate(it, changes, payments) }
+            val summaries = monthList.map { m ->
+                MonthSummary(
+                    month = m,
+                    received = Ledger.received(payments, m),
+                    covered = Ledger.covered(allocations, m),
+                    expected = leases.values.sumOf { Ledger.charge(it, changes, m) },
+                    outstanding = leases.values.sumOf { Ledger.statement(it, changes, payments, m).due },
+                    expenses = r.expenses.filter { YearMonth.from(it.spentOn) == m }.sumOf { it.amount },
+                    payments = payments.count { !it.reversed && YearMonth.from(it.receivedOn) == m },
+                    closed = m in closed,
+                )
+            }
+
+            val names = r.tenants.associate { it.id to it.name }
+            val roomOfTenant = lease.mapValues { (_, a) -> roomsOf[a.id].orEmpty().sorted().joinToString(", ") }
+            val paymentRows = r.payments
+                .sortedWith(compareByDescending<PaymentEntity> { it.receivedOn }.thenByDescending { it.id })
+                .map {
+                    PaymentRow(
+                        it.id, it.receiptNo, it.tenantId, names[it.tenantId].orEmpty(), roomOfTenant[it.tenantId].orEmpty(),
+                        it.receivedOn, it.method.label, it.amount, it.reversed,
+                    )
+                }
+
+            val let = r.agreements.filter { it.endedOn == null || !it.endedOn.isBefore(today) }
+                .filter { lease[it.tenantId]?.id == it.id && active.any { t -> t.id == it.tenantId } }
+                .flatMap { roomsOf[it.id].orEmpty() }.toSet()
+            val roomCodes = r.rooms.map { it.code }.sorted()
+
+            return Books(
+                today = today,
+                tenants = rows,
+                months = summaries,
+                rooms = roomCodes,
+                vacant = roomCodes.filterNot { it in let },
+                openRepairs = r.repairs.count { it.status != RepairStatus.Complete },
+                payments = paymentRows,
+                expenses = r.expenses.sortedByDescending { it.spentOn },
+                dueTrend = dueTrend(leases.values, changes, payments, today),
+            )
+        }
+
+        /** Seven points from the 1st of the month to [today]: rent for this month still owed on each day. */
+        private fun dueTrend(leases: Collection<Lease>, changes: List<RentChange>, payments: List<Payment>, today: LocalDate): List<Long> {
+            val month = YearMonth.from(today)
+            val last = today.dayOfMonth
+            val days = (0 until 7).map { 1 + (last - 1) * it / 6 }.distinct()
+            return days.map { day ->
+                val upTo = month.atDay(day)
+                val paid = payments.filter { !it.receivedOn.isAfter(upTo) }
+                leases.sumOf { l -> Ledger.statement(l, changes, paid, month).line(month)?.owing ?: 0 }
+            }
+        }
+    }
+}
+
+private val rw.diamondhouse.data.db.PayMethod.label: String
+    get() = name
+
+fun AgreementEntity.toLease() = Lease(tenantId, monthlyRent, dueDay, start, end, endedOn, openingDebt, openingCredit)
+
+fun RentChangeEntity.toDomain() = RentChange(
+    tenantId, month,
+    when (kind) {
+        RentChangeKind.Discount -> RentChange.Kind.Discount
+        RentChangeKind.Waive -> RentChange.Kind.Waive
+        RentChangeKind.Pause -> RentChange.Kind.Pause
+        RentChangeKind.Resume -> RentChange.Kind.Resume
+        RentChangeKind.NewRent -> RentChange.Kind.NewRent
+    },
+    amount, reason,
+)
+
+fun PaymentEntity.toDomain() = Payment(id, tenantId, amount, receivedOn, applyFrom, reversed)

@@ -1,0 +1,77 @@
+package rw.diamondhouse
+
+import org.junit.Assert.assertEquals
+import org.junit.Test
+import rw.diamondhouse.data.Seed
+import rw.diamondhouse.domain.Books
+import rw.diamondhouse.domain.Records
+import java.time.LocalDate
+import java.time.YearMonth
+
+/** The sample data, run through the money rules, gives the prototype's numbers. */
+class BooksTest {
+    private val books = Books.from(Seed.records(), Seed.today!!)
+    private fun month(y: Int, m: Int) = books.months.first { it.month == YearMonth.of(y, m) }
+
+    @Test fun januaryMatchesTheDesign() {
+        val jan = books.current
+        assertEquals(YearMonth.of(2027, 1), jan.month)
+        assertEquals(8_400_000, jan.received)
+        assertEquals(37, jan.payments)
+        assertEquals(10_500_000, jan.expected)
+        assertEquals(620_000, jan.expenses)
+        assertEquals(2_100_000, jan.outstanding)
+        assertEquals(80, jan.percent)
+        assertEquals(false, jan.closed)
+    }
+
+    @Test fun tenantsAndRooms() {
+        assertEquals(45, books.tenants.size)
+        assertEquals(2_100_000, books.outstanding)
+        assertEquals(9, books.dueCount)
+        assertEquals(36, books.paidCount)
+        assertEquals(listOf("D10", "D11", "D12"), books.vacant)
+        assertEquals(2, books.openRepairs)
+        val kivu = books.tenants.first { it.name == "Kivu Studio" }
+        assertEquals(150_000, kivu.balance)
+        assertEquals("A12", kivu.room)
+        assertEquals(true, kivu.late) // due on the 15th, today is the 19th
+    }
+
+    @Test fun closedMonthsCountByPaymentDateAndByRentCovered() {
+        val nov = month(2026, 11)
+        val dec = month(2026, 12)
+        // Nova Print paid December's rent on 29 November.
+        assertEquals(10_750_000, nov.received)
+        assertEquals(46, nov.payments)
+        assertEquals(10_250_000, dec.received)
+        assertEquals(44, dec.payments)
+        assertEquals(10_500_000, nov.covered)
+        assertEquals(10_500_000, dec.covered)
+        assertEquals(0, dec.outstanding)
+        assertEquals(515_000, nov.expenses)
+        assertEquals(480_000, dec.expenses)
+        assertEquals(true, nov.closed && dec.closed)
+        assertEquals(3, books.months.size)
+    }
+
+    @Test fun recentPaymentsAreNewestFirst() {
+        val jan = books.paymentsIn(YearMonth.of(2027, 1))
+        assertEquals(listOf("DH-0045", "DH-0041", "DH-0034"), jan.take(3).map { it.receiptNo })
+        assertEquals("Open Office", jan[1].tenant)
+    }
+
+    @Test fun dueTrendFallsToTodaysTotal() {
+        assertEquals(7, books.dueTrend.size)
+        assertEquals(2_100_000, books.dueTrend.last())
+        assertEquals(books.dueTrend.sortedDescending(), books.dueTrend)
+    }
+
+    @Test fun emptyPhoneDoesNotCrash() {
+        val empty = Books.from(Records(), LocalDate.of(2026, 12, 15))
+        assertEquals(1, empty.months.size)
+        assertEquals(0, empty.current.percent)
+        assertEquals(0, empty.outstanding)
+        assertEquals(listOf(0L), empty.dueTrend.distinct())
+    }
+}

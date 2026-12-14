@@ -22,23 +22,23 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
-import rw.diamondhouse.data.SampleData
+import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.ListCard
 import rw.diamondhouse.ui.components.ListRow
 import rw.diamondhouse.ui.components.ScreenTitle
 import rw.diamondhouse.ui.components.Segmented
 import rw.diamondhouse.ui.components.SortMenu
-import rw.diamondhouse.data.Tenant
+import rw.diamondhouse.domain.TenantRow
 import rw.diamondhouse.ui.components.rwf
 
 @Composable
-fun TenantsScreen(open: (String) -> Unit) {
+fun TenantsScreen(books: Books, open: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var sort by rememberSaveable { mutableStateOf(TenantSort.Balance) }
-    val shown = remember(query, filter, sort) {
-        SampleData.tenants.filter { t ->
+    val shown = remember(books, query, filter, sort) {
+        books.tenants.filter { t ->
             val matches = query.isBlank() || t.name.contains(query, true) || t.room.contains(query, true)
             val inFilter = when (filter) {
                 1 -> t.balance > 0
@@ -52,7 +52,7 @@ fun TenantsScreen(open: (String) -> Unit) {
 
     TabPage {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp).zIndex(1f), verticalAlignment = Alignment.Top) {
-            ScreenTitle("Tenants", "${SampleData.tenants.size} tenants · ${SampleData.vacant.size} rooms vacant", Modifier.weight(1f))
+            ScreenTitle("Tenants", "${books.tenants.size} tenants · ${books.vacant.size} rooms vacant", Modifier.weight(1f))
             Image(Doodles.Cloud, null, Modifier.padding(end = 6.dp).size(92.dp, 64.dp).offset(y = 16.dp))
             CircleButton(Lucide.Plus, "New tenant", { open("New tenant") })
         }
@@ -70,7 +70,7 @@ fun TenantsScreen(open: (String) -> Unit) {
             ListRow(t.name, subtitle, Lucide.Building2, onClick = { open("Tenant overview") }) {
                 Column(horizontalAlignment = Alignment.End) {
                     Text(rwf(t.balance.coerceAtLeast(0).takeIf { it > 0 } ?: t.monthlyRent), style = MaterialTheme.typography.titleSmall)
-                    Text(if (t.balance > 0) "Due" else "Paid", style = MaterialTheme.typography.bodySmall)
+                    Text(if (t.balance > 0) (if (t.late) "Late" else "Due") else if (t.balance < 0) "Credit" else "Paid", style = MaterialTheme.typography.bodySmall)
                 }
             }
         }
@@ -78,9 +78,9 @@ fun TenantsScreen(open: (String) -> Unit) {
 }
 
 /** Orders for the tenant list. Balance first, so whoever owes most is on top. */
-enum class TenantSort(val label: String, val order: Comparator<Tenant>) {
-    Balance("Highest balance", compareByDescending<Tenant> { it.balance }.thenBy { it.name }),
-    DueDate("Due date", compareBy<Tenant> { it.dueDay }.thenByDescending { it.balance }.thenBy { it.name }),
+enum class TenantSort(val label: String, val order: Comparator<TenantRow>) {
+    Balance("Highest balance", compareByDescending<TenantRow> { it.balance }.thenBy { it.name }),
+    DueDate("Due date", compareBy<TenantRow> { it.dueDay }.thenByDescending { it.balance }.thenBy { it.name }),
     Name("Name A–Z", compareBy { it.name.lowercase() }),
     Room("Room", compareBy { it.room }),
 }

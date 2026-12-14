@@ -2,12 +2,14 @@ package rw.diamondhouse
 
 import org.junit.Assert.assertEquals
 import org.junit.Test
-import rw.diamondhouse.data.SampleData
+import rw.diamondhouse.data.Seed
+import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.screens.TenantSort
 import rw.diamondhouse.ui.screens.ordinal
 
 class TenantSortTest {
-    private val tenants = SampleData.tenants
+    private val books = Books.from(Seed.records(), Seed.today!!)
+    private val tenants = books.tenants
 
     @Test fun balanceSortPutsLargestDebtFirst() {
         val sorted = tenants.sortedWith(TenantSort.Balance.order)
@@ -30,9 +32,4 @@ class TenantSortTest {
             listOf(1, 2, 3, 4, 11, 12, 13, 21, 22, 30).map(::ordinal))
     }
 
-    @Test fun sampleTotalsMatchTheDesign() {
-        assertEquals(2_100_000L, SampleData.outstanding)
-        assertEquals(9, SampleData.dueCount)
-        assertEquals(3, SampleData.vacant.size)
-    }
 }
