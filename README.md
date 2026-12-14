@@ -10,6 +10,20 @@ Rent and building management for a commercial building in Rwanda. It covers tena
 | `prototype/` | Source for the HTML prototype (plain JS). See `prototype/README.md` for how to build and test it. |
 | `app/` | *(coming)* The production Android app: Kotlin, Jetpack Compose, Supabase. |
 
+## Running the Android app
+
+Requirements: JDK 21 (`JAVA_HOME`) and the Android SDK (`ANDROID_HOME`). Android Studio installs both.
+
+```sh
+./gradlew assembleDebug        # builds app/build/outputs/apk/debug/app-debug.apk
+./gradlew installDebug         # installs it on a running emulator or a USB-connected phone
+```
+
+There are three ways to see the app:
+1. **Emulator:** open Android Studio, go to *Device Manager*, start a phone, then run `./gradlew installDebug`. You can also open the project and press ▶ Run.
+2. **Your own phone over USB:** turn on *Developer options* and *USB debugging*, plug the phone in, then run `./gradlew installDebug`.
+3. **Your own phone without a cable:** copy `app-debug.apk` to the phone and open it. Android will ask you to allow installs from that source.
+
 ## Production app decisions
 
 - **Platform:** native Android, Kotlin and Jetpack Compose, with a Supabase backend.

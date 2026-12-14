@@ -1,0 +1,9 @@
+<resources>
+    <style name="Theme.DiamondHouse" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/canvas</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+    <color name="canvas">#F6F7FA</color>
+</resources>

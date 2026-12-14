@@ -1,0 +1,126 @@
+package rw.diamondhouse.ui
+
+import rw.diamondhouse.ui.icons.Doodles
+import rw.diamondhouse.ui.icons.Lucide
+import android.net.Uri
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.unit.dp
+import androidx.navigation.compose.NavHost
+import androidx.navigation.compose.composable
+import androidx.navigation.compose.currentBackStackEntryAsState
+import androidx.navigation.compose.rememberNavController
+import rw.diamondhouse.ui.components.pressable
+import rw.diamondhouse.ui.screens.ComingSoonScreen
+import rw.diamondhouse.ui.screens.HomeScreen
+import rw.diamondhouse.ui.screens.MoneyScreen
+import rw.diamondhouse.ui.screens.MoreScreen
+import rw.diamondhouse.ui.screens.TenantsScreen
+import rw.diamondhouse.ui.theme.Dh
+
+private data class Tab(val route: String, val icon: ImageVector, val label: String)
+
+private val tabs = listOf(
+    Tab("home", Lucide.House, "Home"),
+    Tab("tenants", Lucide.Users, "Tenants"),
+    Tab("money", Lucide.ChartNoAxesColumn, "Money"),
+    Tab("more", Lucide.Settings, "More"),
+)
+
+@Composable
+fun DiamondHouseApp() {
+    val nav = rememberNavController()
+    val entry by nav.currentBackStackEntryAsState()
+    val current = entry?.destination?.route
+    val open: (String) -> Unit = { title -> nav.navigate("screen/" + Uri.encode(title)) }
+
+    Box(Modifier.fillMaxSize().background(Dh.Canvas)) {
+        NavHost(
+            nav, startDestination = "home",
+            enterTransition = { fadeIn(tween(160)) }, exitTransition = { fadeOut(tween(120)) },
+            popEnterTransition = { fadeIn(tween(160)) }, popExitTransition = { fadeOut(tween(120)) },
+        ) {
+            composable("home") { HomeScreen(open) }
+            composable("tenants") { TenantsScreen(open) }
+            composable("money") { MoneyScreen(open) }
+            composable("more") { MoreScreen(open) }
+            composable("screen/{title}") { e ->
+                ComingSoonScreen(e.arguments?.getString("title").orEmpty()) { nav.popBackStack() }
+            }
+        }
+        if (current == "home") {
+            Image(
+                Doodles.Cash, null,
+                Modifier.align(Alignment.BottomStart).navigationBarsPadding()
+                    .padding(start = 4.dp, bottom = 40.dp).size(48.dp, 52.dp).zIndex(2f),
+            )
+        }
+        if (tabs.any { it.route == current }) {
+            FloatingNav(current) { route ->
+                // Home is the base of the stack. Other tabs sit one level above it,
+                // so Back from any tab returns Home, and Back from Home leaves the app.
+                if (route == "home") nav.popBackStack("home", inclusive = false)
+                else nav.navigate(route) {
+                    popUpTo("home")
+                    launchSingleTop = true
+                }
+            }
+        }
+    }
+}
+
+/** The floating pill bar from the design: four icons, the active one on a grey circle. */
+@Composable
+private fun androidx.compose.foundation.layout.BoxScope.FloatingNav(current: String?, go: (String) -> Unit) {
+    Row(
+        Modifier
+            .align(Alignment.BottomCenter)
+            .zIndex(1f)
+            .navigationBarsPadding()
+            .padding(bottom = 14.dp)
+            .width(300.dp)
+            .shadow(14.dp, CircleShape, ambientColor = Color(0x1A21293D), spotColor = Color(0x1A21293D))
+            .clip(CircleShape)
+            .background(Color.White)
+            .padding(horizontal = 9.dp, vertical = 6.dp),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEach { tab ->
+            val on = tab.route == current
+            Box(
+                Modifier.size(50.dp).clip(CircleShape)
+                    .background(if (on) Dh.Circle else Color.Transparent)
+                    .semantics { selected = on; role = Role.Tab }
+                    .pressable { if (!on) go(tab.route) },
+                contentAlignment = Alignment.Center,
+            ) { Icon(tab.icon, tab.label, tint = Dh.Primary, modifier = Modifier.size(22.dp)) }
+        }
+    }
+}
