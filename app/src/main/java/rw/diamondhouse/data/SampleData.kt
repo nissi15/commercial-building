@@ -18,6 +18,18 @@ data class Tenant(
 
 data class Payment(val receipt: String, val tenant: String, val room: String, val date: String, val method: String, val amount: Long)
 
+/** One month's totals. Closed months have no balances left; their late payments were collected. */
+data class MonthSummary(
+    val label: String,
+    val short: String,
+    val collected: Long,
+    val expected: Long,
+    val outstanding: Long,
+    val expenses: Long,
+    val payments: Int,
+    val closed: Boolean,
+)
+
 data class Expense(val name: String, val category: String, val date: String, val amount: Long)
 
 object SampleData {
@@ -70,6 +82,22 @@ object SampleData {
         Expense("Light fittings", "Repairs · Shared areas", "13 Jan 2027", 65_000),
         Expense("Electricity", "Utilities · Shared areas", "11 Jan 2027", 100_000),
     )
+
+    /** Monthly rent across all 45 tenants. */
+    val expectedRent: Long get() = tenants.sumOf { it.monthlyRent }
+
+    /** Last six months, oldest first. Nov to Jan match the prototype; earlier months are illustrative. */
+    val months: List<MonthSummary> by lazy {
+        val e = expectedRent
+        listOf(
+            MonthSummary("August 2026", "Aug", 10_500_000, e, 0, 450_000, 45, true),
+            MonthSummary("September 2026", "Sep", 10_275_000, e, 0, 530_000, 45, true),
+            MonthSummary("October 2026", "Oct", 10_500_000, e, 0, 410_000, 45, true),
+            MonthSummary("November 2026", "Nov", 10_750_000, e, 0, 515_000, 46, true),
+            MonthSummary("December 2026", "Dec", 10_250_000, e, 0, 480_000, 44, true),
+            MonthSummary(MONTH, "Jan", RENT_COLLECTED, e, outstanding, EXPENSES_TOTAL, PAYMENT_COUNT, false),
+        )
+    }
 
     const val RENT_COLLECTED = 8_400_000L
     const val EXPENSES_TOTAL = 620_000L

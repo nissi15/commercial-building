@@ -38,6 +38,7 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -290,6 +291,32 @@ fun <T> SortMenu(options: List<T>, selected: T, label: (T) -> String, onSelect: 
                     text = { Text(label(option), style = MaterialTheme.typography.bodyLarge) },
                     trailingIcon = if (option == selected) {{ Icon(Lucide.Check, null, tint = Dh.Primary, modifier = Modifier.size(18.dp)) }} else null,
                     onClick = { open = false; onSelect(option) },
+                )
+            }
+        }
+    }
+}
+
+/** Row of month buttons. The chosen month is black. Scrolls so the newest month is visible. */
+@Composable
+fun MonthPicker(months: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
+    val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (months.size - 1).coerceAtLeast(0))
+    androidx.compose.foundation.lazy.LazyRow(
+        modifier.fillMaxWidth(), state = state,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+    ) {
+        items(months.size) { i ->
+            val on = i == selected
+            Box(
+                Modifier.clip(CircleShape)
+                    .background(if (on) Dh.Primary else Dh.Card)
+                    .pressable { onSelect(i) }
+                    .semantics { this.selected = on }
+                    .padding(horizontal = 16.dp, vertical = 10.dp),
+            ) {
+                Text(
+                    months[i], style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight(600)),
+                    color = if (on) Color.White else Dh.Text,
                 )
             }
         }
