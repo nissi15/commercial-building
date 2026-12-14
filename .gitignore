@@ -1,0 +1,14 @@
+node_modules/
+outputs/
+work/
+prototype/android/build/
+*.jks
+*.keystore
+local.properties
+.gradle/
+build/
+.idea/
+*.iml
+.env
+.env.*
+supabase/.temp/
