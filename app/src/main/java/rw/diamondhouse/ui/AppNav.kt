@@ -77,8 +77,9 @@ fun DiamondHouseApp() {
         if (current == "home") {
             Image(
                 Doodles.Cash, null,
+                // Sits low beside the bar and tucks under its left end, as in the design.
                 Modifier.align(Alignment.BottomStart).navigationBarsPadding()
-                    .padding(start = 4.dp, bottom = 40.dp).size(48.dp, 52.dp).zIndex(2f),
+                    .padding(start = 8.dp, bottom = 12.dp).size(56.dp).zIndex(0.5f),
             )
         }
         if (tabs.any { it.route == current }) {
