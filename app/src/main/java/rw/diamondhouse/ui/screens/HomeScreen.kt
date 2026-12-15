@@ -67,17 +67,17 @@ fun HomeScreen(books: Books, open: (String) -> Unit) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Stat(Lucide.DoorClosed, books.vacant.size.toString(), "Vacant rooms", Modifier.weight(1f)) { open(Routes.soon("Rooms")) }
+            Stat(Lucide.DoorClosed, books.vacant.size.toString(), "Vacant rooms", Modifier.weight(1f)) { open(Routes.rooms(vacantOnly = true)) }
             Stat(Lucide.Wrench, books.openRepairs.toString(), "Open repairs", Modifier.weight(1f)) { open(Routes.soon("Maintenance")) }
         }
 
         DhCard(onClick = { open(Routes.STATUS) }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Rent status", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Text("${books.paidCount} of ${books.tenants.size}", style = MaterialTheme.typography.bodyMedium)
+                Text("${books.paidCount} of ${books.rentCount}", style = MaterialTheme.typography.bodyMedium)
                 Icon(Lucide.ChevronRight, null, tint = Dh.Muted, modifier = Modifier.size(18.dp))
             }
-            Gauge(books.paidCount, books.tenants.size)
+            Gauge(books.paidCount, books.rentCount)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {

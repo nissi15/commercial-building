@@ -45,7 +45,7 @@ fun TenantScreen(books: Books, tenantId: Long, back: () -> Unit, open: (String) 
     val payments = books.paymentsOf(tenantId)
     SubPage(
         back, endSpace = 110.dp,
-        action = { CircleButton(Lucide.Ellipsis, "Tenant details", { open(Routes.soon("Tenant details")) }) },
+        action = { CircleButton(Lucide.Ellipsis, "Tenant details", { open(Routes.details(t.id)) }) },
     ) {
         DhCard(padding = PaddingValues(18.dp), spacing = 11.dp) {
             Tag("Room ${t.room}", icon = Lucide.DoorClosed)
@@ -73,7 +73,7 @@ fun TenantScreen(books: Books, tenantId: Long, back: () -> Unit, open: (String) 
         SectionLabel("Payments", if (payments.size > 3) "View all" else null) { open(Routes.receipts(tenantId = t.id)) }
         ListCard(payments.take(3), empty = "No payments yet") { p -> PaymentLine(p, showTenant = false) { open(Routes.receipt(p.id)) } }
 
-        ListCard(listOf("View agreement")) { ListRow(it, icon = Lucide.FileText, onClick = { open(Routes.soon("Agreement")) }, chevron = true) }
+        ListCard(listOf("View agreement")) { ListRow(it, icon = Lucide.FileText, onClick = { open(Routes.agreement(t.id)) }, chevron = true) }
     }
 }
 

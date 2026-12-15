@@ -91,10 +91,13 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
             ListCard(listOf(month)) { m ->
                 ListRow(
                     "${m.label} is closed", "${m.payments} payments · ${rwf(m.received)} RWF",
-                    Lucide.CalendarCheck, onClick = { open(Routes.soon("Closed statement")) }, chevron = true,
+                    Lucide.CalendarCheck, onClick = { open(Routes.month(m.month)) }, chevron = true,
                 )
             }
         } else {
+            if (month.month < books.current.month) ListCard(listOf(month)) { m ->
+                ListRow("Close ${m.label}", "Check the totals and lock the month", Lucide.CalendarCheck, onClick = { open(Routes.month(m.month)) }, chevron = true)
+            }
             ListCard(books.paymentsIn(month.month).take(3), empty = "No payments yet") { p -> PaymentLine(p, brief = true) { open(Routes.receipt(p.id)) } }
         }
     }

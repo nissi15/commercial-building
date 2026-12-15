@@ -24,6 +24,21 @@ object Routes {
     const val RECEIPTS = "receipts?tenant={tenant}&month={month}"
     const val REMINDERS = "reminders?tenant={tenant}"
     const val SOON = "screen/{title}"
+    const val NEW_TENANT = "newTenant?room={room}"
+    const val DETAILS = "details/{id}"
+    const val EDIT_TENANT = "editTenant/{id}"
+    const val ARCHIVE = "archive/{id}"
+    const val AGREEMENTS = "agreements"
+    const val AGREEMENT = "agreement/{id}"
+    const val CHANGE_RENT = "changeRent/{id}"
+    const val RENEW = "renew/{id}"
+    const val END_AGREEMENT = "endAgreement/{id}"
+    const val ROOMS = "rooms?vacant={vacant}"
+    const val ROOM = "room/{code}"
+    const val NEW_ROOM = "newRoom"
+    const val MONTH = "month/{month}"
+    const val IMPORT = "import"
+    const val IMPORT_REVIEW = "importReview"
 
     fun pay(tenantId: Long) = "pay/$tenantId"
     fun saved(paymentId: Long) = "saved/$paymentId"
@@ -34,6 +49,17 @@ object Routes {
     fun receipts(tenantId: Long? = null, month: YearMonth? = null) =
         "receipts?tenant=${tenantId ?: -1}&month=${month ?: ""}"
     fun reminders(tenantId: Long? = null) = "reminders?tenant=${tenantId ?: -1}"
+    fun newTenant(room: String = "") = "newTenant?room=" + Uri.encode(room)
+    fun details(id: Long) = "details/$id"
+    fun editTenant(id: Long) = "editTenant/$id"
+    fun archive(id: Long) = "archive/$id"
+    fun agreement(tenantId: Long) = "agreement/$tenantId"
+    fun changeRent(tenantId: Long) = "changeRent/$tenantId"
+    fun renew(tenantId: Long) = "renew/$tenantId"
+    fun endAgreement(tenantId: Long) = "endAgreement/$tenantId"
+    fun rooms(vacantOnly: Boolean = false) = "rooms?vacant=$vacantOnly"
+    fun room(code: String) = "room/" + Uri.encode(code)
+    fun month(month: YearMonth) = "month/$month"
     /** A screen that is not built yet. */
     fun soon(title: String) = "screen/" + Uri.encode(title)
 }

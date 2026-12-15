@@ -20,6 +20,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.compose.foundation.layout.padding
 import rw.diamondhouse.domain.Books
+import rw.diamondhouse.domain.Rooms
 import rw.diamondhouse.ui.Routes
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.ListCard
@@ -33,14 +34,14 @@ fun TenantsScreen(books: Books, open: (String) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp).zIndex(1f), verticalAlignment = Alignment.Top) {
             ScreenTitle("Tenants", "${books.tenants.size} tenants · ${books.vacant.size} rooms vacant", Modifier.weight(1f))
             Image(Doodles.Cloud, null, Modifier.padding(end = 6.dp).size(92.dp, 64.dp).offset(y = 16.dp))
-            CircleButton(Lucide.Plus, "New tenant", { open(Routes.soon("New tenant")) })
+            CircleButton(Lucide.Plus, "New tenant", { open(Routes.newTenant()) })
         }
         TenantBrowser(books) { open(Routes.tenant(it.id)) }
     }
 }
 
 fun TenantRow.matches(query: String): Boolean =
-    query.isBlank() || name.contains(query.trim(), true) || room.contains(query.trim(), true)
+    query.isBlank() || listOf(name, contact, room, phone).any { it.contains(query.trim(), true) }
 
 /** Search, filter, sort and list. Used by Tenants and by Choose tenant. */
 @Composable
@@ -69,7 +70,7 @@ enum class TenantSort(val label: String, val order: Comparator<TenantRow>) {
     Balance("Highest balance", compareByDescending<TenantRow> { it.balance }.thenBy { it.name }),
     DueDate("Due date", compareBy<TenantRow> { it.dueDay }.thenByDescending { it.balance }.thenBy { it.name }),
     Name("Name A–Z", compareBy { it.name.lowercase() }),
-    Room("Room", compareBy { it.room }),
+    Room("Room", compareBy(Rooms.order) { it.room }),
 }
 
 /** 1 → "1st", 22 → "22nd", 13 → "13th". */

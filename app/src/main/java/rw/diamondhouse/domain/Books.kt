@@ -46,7 +46,21 @@ data class TenantRow(
     val status: RentStatus,
     val late: Boolean,
     val phone: String = "",
+    val contact: String = "",
+    val state: LeaseState = LeaseState.Active,
 )
+
+enum class LeaseState {
+    NotStarted, Active, Paused,
+    /** Ends within 60 days. */
+    EndsSoon,
+    /** Past its end date, but nobody has said the tenant left. No rent is added until it is renewed. */
+    Expired,
+    Ended,
+}
+
+/** A room, and who has it. */
+data class RoomRow(val code: String, val tenant: TenantRow?)
 
 data class MonthSummary(
     val month: YearMonth,
@@ -110,12 +124,56 @@ class Books(
     private val leases: Map<Long, Lease> = emptyMap(),
     private val changes: List<RentChange> = emptyList(),
     private val ledgerPayments: List<Payment> = emptyList(),
+    private val records: Records = Records(),
 ) {
     val current: MonthSummary get() = months.last()
     val outstanding: Long get() = tenants.sumOf { it.balance.coerceAtLeast(0) }
     val dueCount: Int get() = tenants.count { it.balance > 0 }
     /** Tenants whose rent for this month is fully paid. */
     val paidCount: Int get() = tenants.count { it.status == RentStatus.Paid }
+
+    /** Tenants with rent to pay this month. Paused, ended and free months are not counted. */
+    val rentCount: Int get() = tenants.count { it.status != RentStatus.NoRent }
+    val archived: List<TenantEntity> get() = records.tenants.filter { it.archived }.sortedBy { it.name.lowercase() }
+    /** The oldest month that is over and not closed. Months close in order. */
+    val nextToClose: MonthSummary? get() = months.firstOrNull { !it.closed }?.takeIf { it.month < current.month }
+    fun closedOn(month: YearMonth): LocalDate? = records.closedMonths.firstOrNull { it.month == month }?.closedOn
+    val lastClosed: YearMonth? get() = records.closedMonths.maxOfOrNull { it.month }
+
+    fun details(tenantId: Long): TenantEntity? = records.tenants.firstOrNull { it.id == tenantId }
+    private val newestAgreements by lazy { newest(records.agreements) }
+    fun agreement(tenantId: Long): AgreementEntity? = newestAgreements[tenantId]
+    fun roomsOf(tenantId: Long): List<String> {
+        val id = agreement(tenantId)?.id ?: return emptyList()
+        return records.agreementRooms.filter { it.agreementId == id }.map { it.roomCode }.sortedWith(Rooms.order)
+    }
+    /** Newest first. */
+    fun rentChanges(tenantId: Long): List<RentChangeEntity> = records.rentChanges.filter { it.tenantId == tenantId }
+        .sortedWith(compareByDescending<RentChangeEntity> { it.month }.thenByDescending { it.id })
+
+    val roomRows: List<RoomRow> by lazy {
+        val owner = tenants.filter { it.state != LeaseState.Ended }.flatMap { t -> roomsOf(t.id).map { it to t } }.toMap()
+        rooms.map { RoomRow(it, owner[it]) }
+    }
+
+    fun isPaused(tenantId: Long, month: YearMonth) = leases[tenantId]?.let { Ledger.isPaused(it, changes, month) } ?: false
+    fun rentAt(tenantId: Long, month: YearMonth): Long = leases[tenantId]?.let { Ledger.rentAt(it, changes, month) } ?: 0
+    fun firstMonth(tenantId: Long): YearMonth? = leases[tenantId]?.firstMonth
+    fun lastMonth(tenantId: Long): YearMonth? = leases[tenantId]?.lastMonth
+
+    /** What the tenant would owe if [change] were saved. */
+    fun dueAfterChange(change: RentChange): Long {
+        val lease = leases[change.tenantId] ?: return 0
+        return Ledger.statement(lease, changes + change, ledgerPayments, current.month).due
+    }
+
+    /** What would be owed, and paid ahead, if the agreement ended on [lastDay]. */
+    fun afterEnding(tenantId: Long, lastDay: LocalDate): Pair<Long, Long> {
+        val lease = leases[tenantId] ?: return 0L to 0L
+        val ended = lease.copy(endedOn = minOf(lastDay, lease.endedOn ?: lastDay))
+        val s = Ledger.statement(ended, changes, ledgerPayments, current.month)
+        return s.due to s.credit
+    }
 
     fun tenant(id: Long): TenantRow? = tenants.firstOrNull { it.id == id }
     fun payment(id: Long): PaymentRow? = payments.firstOrNull { it.id == id }
@@ -185,8 +243,8 @@ class Books(
             val payments = r.payments.map { it.toDomain() }
             val roomsOf = r.agreementRooms.groupBy({ it.agreementId }, { it.roomCode })
 
-            // One agreement per tenant for now: the most recent one.
-            val lease = r.agreements.groupBy { it.tenantId }.mapValues { (_, list) -> list.maxBy { it.start } }
+            // Renewing extends the same agreement, so each tenant has one.
+            val lease = newest(r.agreements)
             val leases = lease.mapValues { (_, a) -> a.toLease() }
 
             val rows = active.mapNotNull { t ->
@@ -196,10 +254,11 @@ class Books(
                 val line = s.line(current) ?: MonthLine(current, 0, 0)
                 TenantRow(
                     id = t.id, name = t.name,
-                    room = roomsOf[a.id].orEmpty().sorted().joinToString(", "),
-                    monthlyRent = Ledger.charge(l, changes, current).takeIf { it > 0 } ?: a.monthlyRent,
+                    room = roomsOf[a.id].orEmpty().sortedWith(Rooms.order).joinToString(", "),
+                    monthlyRent = Ledger.rentAt(l, changes, current),
                     balance = if (s.due > 0) s.due else -s.credit, credit = s.credit, dueDay = a.dueDay, channel = t.channel,
                     status = line.status, late = Ledger.isLate(l, line, today), phone = t.phone,
+                    contact = t.contactName, state = stateOf(l, changes, today),
                 )
             }
 
@@ -216,7 +275,7 @@ class Books(
                     received = Ledger.received(payments, m),
                     covered = Ledger.covered(allocations, m),
                     expected = leases.values.sumOf { Ledger.charge(it, changes, m) },
-                    outstanding = leases.values.sumOf { Ledger.statement(it, changes, payments, m).due },
+                    outstanding = leases.values.filter { it.firstMonth <= m }.sumOf { Ledger.statement(it, changes, payments, m).due },
                     expenses = r.expenses.filter { YearMonth.from(it.spentOn) == m }.sumOf { it.amount },
                     payments = payments.count { !it.reversed && YearMonth.from(it.receivedOn) == m },
                     closed = m in closed,
@@ -224,7 +283,7 @@ class Books(
             }
 
             val names = r.tenants.associate { it.id to it.name }
-            val roomOfTenant = lease.mapValues { (_, a) -> roomsOf[a.id].orEmpty().sorted().joinToString(", ") }
+            val roomOfTenant = lease.mapValues { (_, a) -> roomsOf[a.id].orEmpty().sortedWith(Rooms.order).joinToString(", ") }
             val paymentRows = r.payments
                 .sortedWith(compareByDescending<PaymentEntity> { it.receivedOn }.thenByDescending { it.id })
                 .map {
@@ -238,7 +297,7 @@ class Books(
             val let = r.agreements.filter { it.endedOn == null || !it.endedOn.isBefore(today) }
                 .filter { lease[it.tenantId]?.id == it.id && active.any { t -> t.id == it.tenantId } }
                 .flatMap { roomsOf[it.id].orEmpty() }.toSet()
-            val roomCodes = r.rooms.map { it.code }.sorted()
+            val roomCodes = r.rooms.map { it.code }.sortedWith(Rooms.order)
 
             return Books(
                 today = today,
@@ -250,8 +309,20 @@ class Books(
                 payments = paymentRows,
                 expenses = r.expenses.sortedByDescending { it.spentOn },
                 dueTrend = dueTrend(leases.values, changes, payments, today),
-                leases = leases, changes = changes, ledgerPayments = payments,
+                leases = leases, changes = changes, ledgerPayments = payments, records = r,
             )
+        }
+
+        private fun newest(all: List<AgreementEntity>) =
+            all.groupBy { it.tenantId }.mapValues { (_, list) -> list.maxWith(compareBy<AgreementEntity> { it.start }.thenBy { it.id }) }
+
+        private fun stateOf(l: Lease, changes: List<RentChange>, today: LocalDate): LeaseState = when {
+            l.endedOn != null && l.endedOn < today -> LeaseState.Ended
+            l.end < today -> LeaseState.Expired
+            l.start > today -> LeaseState.NotStarted
+            Ledger.isPaused(l, changes, YearMonth.from(today)) -> LeaseState.Paused
+            (l.endedOn ?: l.end) < today.plusDays(60) -> LeaseState.EndsSoon
+            else -> LeaseState.Active
         }
 
         /** Seven points from the 1st of the month to [today]: rent for this month still owed on each day. */

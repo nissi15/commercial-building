@@ -85,7 +85,7 @@ import java.time.ZoneOffset
 
 @Composable
 fun PickTenantScreen(books: Books, back: () -> Unit, open: (String) -> Unit) {
-    SubPage(back, action = { CircleButton(Lucide.Plus, "Add tenant", { open(Routes.soon("New tenant")) }) }) {
+    SubPage(back, action = { CircleButton(Lucide.Plus, "Add tenant", { open(Routes.newTenant()) }) }) {
         ScreenTitle("Choose tenant", "Record a payment")
         TenantBrowser(books) { open(Routes.pay(it.id)) }
     }

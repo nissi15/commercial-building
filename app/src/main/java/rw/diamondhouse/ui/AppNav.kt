@@ -23,6 +23,7 @@ import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -48,10 +49,25 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.components.pressable
+import rw.diamondhouse.ui.screens.AgreementScreen
+import rw.diamondhouse.ui.screens.AgreementsScreen
+import rw.diamondhouse.ui.screens.ArchiveScreen
+import rw.diamondhouse.ui.screens.ChangeRentScreen
 import rw.diamondhouse.ui.screens.ComingSoonScreen
+import rw.diamondhouse.ui.screens.EditTenantScreen
+import rw.diamondhouse.ui.screens.EndAgreementScreen
 import rw.diamondhouse.ui.screens.HomeScreen
+import rw.diamondhouse.ui.screens.ImportReviewScreen
+import rw.diamondhouse.ui.screens.ImportScreen
 import rw.diamondhouse.ui.screens.MoneyScreen
+import rw.diamondhouse.ui.screens.MonthScreen
 import rw.diamondhouse.ui.screens.MoreScreen
+import rw.diamondhouse.ui.screens.NewRoomScreen
+import rw.diamondhouse.ui.screens.NewTenantScreen
+import rw.diamondhouse.ui.screens.RenewScreen
+import rw.diamondhouse.ui.screens.RoomScreen
+import rw.diamondhouse.ui.screens.RoomsScreen
+import rw.diamondhouse.ui.screens.TenantDetailsScreen
 import rw.diamondhouse.ui.screens.TenantsScreen
 import rw.diamondhouse.ui.screens.DueScreen
 import rw.diamondhouse.ui.screens.PayScreen
@@ -65,6 +81,7 @@ import rw.diamondhouse.ui.screens.StatementScreen
 import rw.diamondhouse.ui.screens.StatusScreen
 import rw.diamondhouse.ui.screens.TenantScreen
 import rw.diamondhouse.ui.theme.Dh
+import java.time.LocalDate
 import java.time.YearMonth
 
 private data class Tab(val route: String, val icon: ImageVector, val label: String)
@@ -76,6 +93,7 @@ private val tabs = listOf(
     Tab(Routes.MORE, Lucide.Settings, "More"),
 )
 
+private fun text(name: String) = navArgument(name) { defaultValue = "" }
 private fun number(name: String) = navArgument(name) { type = NavType.LongType; defaultValue = -1L }
 
 @Composable
@@ -132,6 +150,48 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                     b, a.getLong("tenant").takeIf { it > 0 },
                     vm.settings.reminderTemplate, { vm.settings.reminderTemplate = it }, back,
                 )
+            }
+            page(Routes.NEW_TENANT, text("room")) { b, a ->
+                NewTenantScreen(b, a.getString("room").orEmpty(), vm.save, back) { id ->
+                    nav.navigate(Routes.tenant(id)) { popUpTo(Routes.NEW_TENANT) { inclusive = true } }
+                }
+            }
+            page(Routes.DETAILS, number("id")) { b, a -> TenantDetailsScreen(b, a.getLong("id"), back, open) }
+            page(Routes.EDIT_TENANT, number("id")) { b, a -> EditTenantScreen(b, a.getLong("id"), vm.save, back) }
+            page(Routes.ARCHIVE, number("id")) { b, a ->
+                // The tenant's own page is gone once they are archived, so go back past it.
+                ArchiveScreen(b, a.getLong("id"), vm.save, back) {
+                    if (!nav.popBackStack(Routes.TENANT, inclusive = true)) nav.popBackStack(Routes.HOME, inclusive = false)
+                }
+            }
+            page(Routes.AGREEMENTS) { b, _ -> AgreementsScreen(b, vm.save, back, open) }
+            page(Routes.AGREEMENT, number("id")) { b, a -> AgreementScreen(b, a.getLong("id"), vm.save, back, open) }
+            page(Routes.CHANGE_RENT, number("id")) { b, a -> ChangeRentScreen(b, a.getLong("id"), vm.save, back) }
+            page(Routes.RENEW, number("id")) { b, a -> RenewScreen(b, a.getLong("id"), vm.save, back) }
+            page(Routes.END_AGREEMENT, number("id")) { b, a -> EndAgreementScreen(b, a.getLong("id"), vm.save, back) }
+            page(Routes.ROOMS, text("vacant")) { b, a -> RoomsScreen(b, a.getString("vacant") == "true", back, open) }
+            page(Routes.ROOM, text("code")) { b, a -> RoomScreen(b, a.getString("code").orEmpty(), vm.save, back, open) }
+            page(Routes.NEW_ROOM) { _, _ -> NewRoomScreen(vm.save, back) }
+            page(Routes.MONTH, text("month")) { b, a -> MonthScreen(b, YearMonth.parse(a.getString("month")), vm.save, back, open) }
+            val toTenants = {
+                nav.popBackStack(Routes.HOME, inclusive = false)
+                nav.navigate(Routes.TENANTS) { launchSingleTop = true }
+            }
+            page(Routes.IMPORT) { _, _ ->
+                val sample by vm.settings.sampleMode.collectAsStateWithLifecycle()
+                ImportScreen(
+                    LocalDate.now(), sample,
+                    { source, onError -> vm.readList(source, onError) { nav.navigate(Routes.IMPORT_REVIEW) } },
+                    vm.save, back, toTenants,
+                )
+            }
+            page(Routes.IMPORT_REVIEW) { b, _ ->
+                val sample by vm.settings.sampleMode.collectAsStateWithLifecycle()
+                val rows by vm.importRows.collectAsStateWithLifecycle()
+                val read = rows
+                // The rows live in memory only. If Android closed the app, the file has to be chosen again.
+                if (read == null) LaunchedEffect(Unit) { back() }
+                else ImportReviewScreen(b, read, sample, vm::changeImportRow, vm.save, back, toTenants)
             }
             page(Routes.SOON, navArgument("title") { defaultValue = "" }) { _, a -> ComingSoonScreen(a.getString("title").orEmpty(), back) }
         }

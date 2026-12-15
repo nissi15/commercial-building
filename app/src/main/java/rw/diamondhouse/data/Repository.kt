@@ -2,16 +2,30 @@ package rw.diamondhouse.data
 
 import androidx.room.withTransaction
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
-import kotlinx.coroutines.flow.map
+import rw.diamondhouse.data.db.AgreementEntity
+import rw.diamondhouse.data.db.AgreementRoomEntity
 import rw.diamondhouse.data.db.AuditEntity
+import rw.diamondhouse.data.db.ClosedMonthEntity
 import rw.diamondhouse.data.db.DhDatabase
 import rw.diamondhouse.data.db.PayMethod
 import rw.diamondhouse.data.db.PaymentEntity
+import rw.diamondhouse.data.db.RentChangeEntity
+import rw.diamondhouse.data.db.RentChangeKind
+import rw.diamondhouse.data.db.RoomEntity
+import rw.diamondhouse.data.db.TenantEntity
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.domain.Records
+import rw.diamondhouse.domain.Rooms
+import rw.diamondhouse.domain.TenantDraft
 import rw.diamondhouse.domain.label
 import java.time.LocalDate
 import java.time.YearMonth
@@ -20,11 +34,12 @@ import java.util.Locale
 /** An entry the app refuses to save. The message is shown to the manager. */
 class EntryRefused(message: String) : IllegalStateException(message)
 
-class Repository(private val db: DhDatabase) {
+@OptIn(ExperimentalCoroutinesApi::class)
+class Repository(private val db: DhDatabase, private val settings: Settings) {
     private val dao = db.dao()
 
     /** The date the app works to: the real date, or 19 January 2027 in sample mode. */
-    fun today(): LocalDate = Seed.today ?: LocalDate.now()
+    fun today(): LocalDate = Seed.today?.takeIf { settings.sampleMode.value } ?: LocalDate.now()
 
     private val records: Flow<Records> = combine(
         combine(dao.rooms(), dao.tenants(), dao.agreements(), dao.agreementRooms(), dao.rentChanges()) { a, b, c, d, e ->
@@ -34,10 +49,16 @@ class Repository(private val db: DhDatabase) {
     ) { a, b -> a.copy(payments = b.payments, expenses = b.expenses, repairs = b.repairs, closedMonths = b.closedMonths) }
 
     /** Recomputed off the main thread whenever any table changes. */
-    val books: Flow<Books> = records.map { Books.from(it, today()) }.flowOn(Dispatchers.Default)
+    val books: Flow<Books> = combine(records, dates()) { r, day -> Books.from(r, day) }.flowOn(Dispatchers.Default)
+
+    /** The date, and again whenever it changes: an app left open overnight must move on to the new day. */
+    private fun dates(): Flow<LocalDate> = settings.sampleMode.flatMapLatest {
+        flow { while (true) { emit(today()); delay(60_000) } }
+    }.distinctUntilChanged()
 
     /** Debug builds fill an empty phone with the fictional sample data. Release builds do nothing. */
     suspend fun seedIfEmpty() {
+        if (!settings.sampleMode.value) return
         val seed = Seed.records() ?: return
         db.withTransaction {
             if (dao.tenantCount() > 0) return@withTransaction
@@ -81,6 +102,221 @@ class Repository(private val db: DhDatabase) {
             dao.updatePayment(p.copy(reversed = true, reversedOn = today(), reversalReason = reason.trim()))
             dao.insertAudit(listOf(AuditEntity(at = today(), action = "Payment reversed", detail = "${p.receiptNo} · ${reason.trim()}", paymentId = p.id)))
         }
+    }
+
+    // --- Tenants and rooms ---
+
+    suspend fun addTenant(d: TenantDraft): Long = db.withTransaction { insert(d) }
+
+    /**
+     * Adds every tenant in one go, or none at all. [vacantRooms] are added without a tenant.
+     * With [replaceSample] the made-up building is removed first and the app moves to the real date.
+     */
+    suspend fun importTenants(tenants: List<TenantDraft>, vacantRooms: List<String>, replaceSample: Boolean) {
+        if (replaceSample) check(settings.sampleMode.value) { "Only the sample building can be replaced" }
+        try {
+            db.withTransaction {
+                if (replaceSample) {
+                    clearSample()
+                    settings.setSampleMode(false)
+                }
+                tenants.forEach { insert(it, audit = false) }
+                addMissingRooms(vacantRooms)
+                note(if (tenants.isEmpty()) "Building started" else "Tenants imported", "${tenants.size} tenants")
+            }
+        } catch (e: Throwable) {
+            // Nothing was saved, so the sample building is still there.
+            if (replaceSample) settings.setSampleMode(true)
+            throw e
+        }
+    }
+
+    private fun clearSample() {
+        val sql = db.openHelper.writableDatabase
+        listOf(
+            "payments", "rent_changes", "agreement_rooms", "agreements", "tenants", "rooms",
+            "expenses", "repairs", "audit_log", "closed_months",
+        ).forEach { sql.execSQL("DELETE FROM $it") }
+        // Receipts start again from DH-0001.
+        sql.execSQL("DELETE FROM sqlite_sequence")
+    }
+
+    private suspend fun insert(d: TenantDraft, audit: Boolean = true): Long {
+        d.problem()?.let { throw EntryRefused(it) }
+        refuseIfClosedSince(YearMonth.from(d.start))
+        refuseIfTaken(d.roomCodes, except = 0, from = maxOf(d.start, today()))
+        val id = dao.insertTenant(
+            TenantEntity(0, d.name.trim(), d.contact.trim(), d.phone.trim(), d.channel, tin = d.tin.trim(), otherPhone = d.otherPhone.trim()),
+        )
+        val agreement = dao.insertAgreement(
+            AgreementEntity(0, id, d.rent!!, d.dueDay!!, d.start, d.end, openingDebt = d.openingDebt, openingCredit = d.openingCredit),
+        )
+        addMissingRooms(d.roomCodes)
+        dao.insertAgreementRooms(d.roomCodes.map { AgreementRoomEntity(agreement, it) })
+        if (audit) note("Tenant added", "${d.name.trim()} · ${d.roomCodes.joinToString(", ")}")
+        return id
+    }
+
+    /** Saves contact details, rooms, due day, start date and opening balance. Rent has its own screen. */
+    suspend fun editTenant(tenantId: Long, d: TenantDraft) {
+        d.problem()?.let { throw EntryRefused(it) }
+        db.withTransaction {
+            val tenant = dao.tenant(tenantId) ?: throw EntryRefused("This tenant no longer exists")
+            val a = agreement(tenantId)
+            if (d.start != a.start || d.openingDebt != a.openingDebt || d.openingCredit != a.openingCredit) {
+                refuseIfClosedSince(YearMonth.from(minOf(d.start, a.start)))
+            }
+            val old = dao.roomsOf(a.id)
+            if (a.endedOn == null || a.endedOn >= today()) refuseIfTaken(d.roomCodes - old.toSet(), tenantId, today())
+            dao.updateTenant(
+                tenant.copy(
+                    name = d.name.trim(), contactName = d.contact.trim(), phone = d.phone.trim(), otherPhone = d.otherPhone.trim(),
+                    tin = d.tin.trim(), channel = d.channel,
+                ),
+            )
+            dao.updateAgreement(a.copy(dueDay = d.dueDay!!, start = d.start, openingDebt = d.openingDebt, openingCredit = d.openingCredit))
+            if (old.toSet() != d.roomCodes.toSet()) {
+                addMissingRooms(d.roomCodes)
+                dao.clearRoomsOf(a.id)
+                dao.insertAgreementRooms(d.roomCodes.map { AgreementRoomEntity(a.id, it) })
+            }
+            note("Tenant edited", d.name.trim())
+        }
+    }
+
+    /** Hides a tenant who has left. Receipts stay. Ends the agreement today if it is still running. */
+    suspend fun archiveTenant(tenantId: Long) {
+        val (due, credit) = books.first().afterEnding(tenantId, today())
+        if (due > 0) throw EntryRefused("This tenant still owes ${money(due)} RWF")
+        if (credit > 0) throw EntryRefused("This tenant has ${money(credit)} RWF paid ahead. Settle it first")
+        db.withTransaction {
+            val tenant = dao.tenant(tenantId) ?: return@withTransaction
+            val a = agreement(tenantId)
+            if (a.endedOn == null || a.endedOn > today()) dao.updateAgreement(a.copy(endedOn = today()))
+            dao.updateTenant(tenant.copy(archived = true))
+            note("Tenant archived", tenant.name)
+        }
+    }
+
+    suspend fun restoreTenant(tenantId: Long) = db.withTransaction {
+        val tenant = dao.tenant(tenantId) ?: return@withTransaction
+        dao.updateTenant(tenant.copy(archived = false))
+        note("Tenant restored", tenant.name)
+    }
+
+    suspend fun addRoom(code: String) {
+        val room = Rooms.tidy(code)
+        if (room.isEmpty()) throw EntryRefused("Enter the room")
+        if (',' in room || ';' in room) throw EntryRefused("Add one room at a time")
+        db.withTransaction {
+            if (dao.roomExists(room) > 0) throw EntryRefused("Room $room already exists")
+            dao.insertRooms(listOf(RoomEntity(room)))
+            note("Room added", room)
+        }
+    }
+
+    /** Only a room no tenant has, now or before, so it can undo a typing mistake but not erase history. */
+    suspend fun removeRoom(code: String) = db.withTransaction {
+        if (dao.roomUses(code) > 0) throw EntryRefused("Room $code has been rented, so it stays in the records")
+        dao.deleteRoom(code)
+        note("Room removed", code)
+    }
+
+    // --- Agreements ---
+
+    suspend fun changeRent(tenantId: Long, month: YearMonth, kind: RentChangeKind, amount: Long, reason: String) {
+        if (reason.isBlank()) throw EntryRefused("Enter a reason")
+        val b = books.first()
+        db.withTransaction {
+            val a = agreement(tenantId)
+            if (month < YearMonth.from(a.start) || month > YearMonth.from(a.lastDay)) throw EntryRefused("The agreement doesn't cover ${month.label()}")
+            refuseIfClosedSince(month)
+            val rent = b.rentAt(tenantId, month)
+            when (kind) {
+                RentChangeKind.NewRent -> if (amount <= 0) throw EntryRefused("Enter the new rent")
+                RentChangeKind.Discount -> if (amount <= 0 || amount > rent) throw EntryRefused("Enter a discount up to ${money(rent)} RWF")
+                RentChangeKind.Pause -> if (b.isPaused(tenantId, month)) throw EntryRefused("Rent is already paused in ${month.label()}")
+                RentChangeKind.Resume -> if (!b.isPaused(tenantId, month)) throw EntryRefused("Rent isn't paused in ${month.label()}")
+                RentChangeKind.Waive -> Unit
+            }
+            val kept = if (kind == RentChangeKind.NewRent || kind == RentChangeKind.Discount) amount else 0
+            dao.insertRentChanges(listOf(RentChangeEntity(0, tenantId, month, kind, kept, reason.trim())))
+            note("Rent changed", "${dao.tenant(tenantId)?.name} · ${month.label()} · ${reason.trim()}")
+        }
+    }
+
+    suspend fun removeRentChange(id: Long) = db.withTransaction {
+        val change = dao.rentChange(id) ?: return@withTransaction
+        refuseIfClosedSince(change.month)
+        dao.deleteRentChange(id)
+        note("Rent change removed", "${dao.tenant(change.tenantId)?.name} · ${change.month.label()} · ${change.reason}")
+    }
+
+    /**
+     * Moves the end date. If the agreement had already run out, rent starts again in [rentFrom],
+     * and the months between are kept free of rent.
+     */
+    suspend fun renew(tenantId: Long, end: LocalDate, rentFrom: YearMonth) = db.withTransaction {
+        val a = agreement(tenantId)
+        if (end <= a.lastDay) throw EntryRefused("Choose a date after the current end date")
+        val next = YearMonth.from(a.lastDay).plusMonths(1)
+        if (rentFrom > next && rentFrom > YearMonth.from(end)) throw EntryRefused("The new end date is before rent starts again")
+        refuseIfClosedSince(maxOf(rentFrom, next))
+        refuseIfTaken(dao.roomsOf(a.id), tenantId, today())
+        dao.updateAgreement(a.copy(end = end, endedOn = null))
+        if (rentFrom > next) {
+            dao.insertRentChanges(
+                listOf(
+                    RentChangeEntity(0, tenantId, next, RentChangeKind.Pause, reason = "No agreement"),
+                    RentChangeEntity(0, tenantId, rentFrom, RentChangeKind.Resume, reason = "Agreement renewed"),
+                ),
+            )
+        }
+        note("Agreement renewed", "${dao.tenant(tenantId)?.name} · was ${a.lastDay}, now $end")
+    }
+
+    /** The last day's month is still charged in full. Nothing is charged after it. */
+    suspend fun endAgreement(tenantId: Long, lastDay: LocalDate) = db.withTransaction {
+        val a = agreement(tenantId)
+        if (lastDay < a.start) throw EntryRefused("The last day is before the agreement started")
+        if (lastDay > a.end) throw EntryRefused("The last day is after the agreement's end date")
+        refuseIfClosedSince(YearMonth.from(lastDay).plusMonths(1))
+        dao.updateAgreement(a.copy(endedOn = lastDay))
+        note("Agreement ended", "${dao.tenant(tenantId)?.name} · last day $lastDay")
+    }
+
+    // --- Months ---
+
+    /** Locks a finished month. Months close in order, so nothing earlier can change under a closed one. */
+    suspend fun closeMonth(month: YearMonth) {
+        if (month >= YearMonth.from(today())) throw EntryRefused("${month.label()} isn't over yet")
+        val next = books.first().nextToClose?.month
+        if (next != month) throw EntryRefused(if (next == null || next > month) "${month.label()} is already closed" else "Close ${next.label()} first")
+        db.withTransaction {
+            dao.insertClosedMonths(listOf(ClosedMonthEntity(month, today())))
+            note("Month closed", month.label())
+        }
+    }
+
+    private suspend fun agreement(tenantId: Long): AgreementEntity =
+        dao.agreementOf(tenantId) ?: throw EntryRefused("This tenant has no agreement")
+
+    private suspend fun addMissingRooms(codes: List<String>) =
+        dao.insertRooms(codes.distinct().filter { dao.roomExists(it) == 0 }.map { RoomEntity(it) })
+
+    private suspend fun refuseIfTaken(codes: List<String>, except: Long, from: LocalDate) = codes.forEach { code ->
+        dao.roomTakenBy(code, except, from)?.let { throw EntryRefused("Room $code is already rented by $it") }
+    }
+
+    private suspend fun note(action: String, detail: String) =
+        dao.insertAudit(listOf(AuditEntity(at = today(), action = action, detail = detail)))
+
+    private fun money(n: Long) = "%,d".format(Locale.US, n)
+
+    /** For changes that carry on into later months. */
+    private suspend fun refuseIfClosedSince(month: YearMonth) {
+        val last = dao.lastClosed() ?: return
+        if (last >= month) throw EntryRefused("${last.label()} is closed. This can start from ${last.plusMonths(1).label()}")
     }
 
     private suspend fun refuseIfClosed(month: YearMonth) {

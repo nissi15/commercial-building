@@ -1,21 +1,31 @@
 package rw.diamondhouse.ui
 
+import android.content.ContentResolver
+import android.net.Uri
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.APPLICATION_KEY
 import androidx.lifecycle.viewModelScope
 import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.stateIn
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import rw.diamondhouse.DiamondHouseApplication
 import rw.diamondhouse.data.EntryRefused
 import rw.diamondhouse.data.Repository
 import rw.diamondhouse.data.Settings
+import rw.diamondhouse.data.WordFile
 import rw.diamondhouse.data.db.PayMethod
 import rw.diamondhouse.domain.Books
+import rw.diamondhouse.domain.ImportRow
+import rw.diamondhouse.domain.TenantList
+import java.io.IOException
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -29,7 +39,13 @@ data class PaymentDraft(
     val applyFrom: YearMonth?,
 )
 
-class BooksViewModel(private val repository: Repository, val settings: Settings) : ViewModel() {
+/** Saves something, then calls onDone, or shows why it was refused. */
+typealias Save = (onError: (String) -> Unit, onDone: () -> Unit, change: suspend Repository.() -> Unit) -> Unit
+
+/** The Word file the manager chose, and how to read it. */
+data class ImportSource(val file: Uri, val companyFirst: Boolean, val start: LocalDate, val end: LocalDate)
+
+class BooksViewModel(private val repository: Repository, val settings: Settings, private val files: ContentResolver) : ViewModel() {
     /** Null until the database has been read for the first time. */
     val books: StateFlow<Books?> = repository.books.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -44,6 +60,28 @@ class BooksViewModel(private val repository: Repository, val settings: Settings)
         repository.reversePayment(paymentId, reason)
         onDone()
     }
+
+    val save: Save = { onError, onDone, change -> write(onError) { repository.change(); onDone() } }
+
+    /** Rows read from a Word file, waiting to be checked. Kept only in memory until they are imported. */
+    private val rows = MutableStateFlow<List<ImportRow>?>(null)
+    val importRows: StateFlow<List<ImportRow>?> = rows
+
+    fun readList(source: ImportSource, onError: (String) -> Unit, onRead: () -> Unit) = write(onError) {
+        val read = withContext(Dispatchers.IO) {
+            val tables = try {
+                files.openInputStream(source.file)?.use(WordFile::tables) ?: throw IOException("No file")
+            } catch (_: IOException) {
+                throw EntryRefused("This isn't a Word file (.docx). An older .doc file must be saved as .docx first.")
+            }
+            tables.firstNotNullOfOrNull { TenantList.read(it, source.companyFirst, source.start, source.end) }
+        }
+        if (read.isNullOrEmpty()) throw EntryRefused("No tenant table was found. It needs headings for names and amounts.")
+        rows.value = read
+        onRead()
+    }
+
+    fun changeImportRow(row: ImportRow) = rows.update { all -> all?.map { if (it.number == row.number) row else it } }
 
     private fun write(onError: (String) -> Unit, block: suspend () -> Unit) {
         if (busy) return
@@ -68,7 +106,7 @@ class BooksViewModel(private val repository: Repository, val settings: Settings)
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as DiamondHouseApplication
-                BooksViewModel(app.repository, app.settings)
+                BooksViewModel(app.repository, app.settings, app.contentResolver)
             }
         }
     }

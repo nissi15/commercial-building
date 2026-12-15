@@ -32,6 +32,10 @@ fun MoreScreen(books: Books, open: (String) -> Unit) {
             Entry("Agreements", Lucide.ScrollText),
             Entry("Documents", Lucide.Files),
         ), open)
+        val toClose = books.nextToClose
+        if (toClose != null) ListCard(listOf(toClose)) { m ->
+            ListRow("Close ${m.label}", "This month is over", Lucide.CalendarCheck, onClick = { open(Routes.month(m.month)) }, chevron = true)
+        }
         Section("Management", listOf(
             Entry("Reminders", Lucide.MessageSquare),
             Entry("Expenses", Lucide.Wallet),
@@ -39,7 +43,7 @@ fun MoreScreen(books: Books, open: (String) -> Unit) {
             Entry("Import tenants", Lucide.FileInput),
         ), open)
         ListCard(listOf(Entry("Settings", Lucide.Settings))) { e ->
-            ListRow(e.title, e.subtitle, e.icon, onClick = { open(if (e.title == "Reminders") Routes.reminders() else Routes.soon(e.title)) }, chevron = true)
+            ListRow(e.title, e.subtitle, e.icon, onClick = { open(route(e.title)) }, chevron = true)
         }
     }
 }
@@ -48,8 +52,16 @@ fun MoreScreen(books: Books, open: (String) -> Unit) {
 private fun Section(title: String, entries: List<Entry>, open: (String) -> Unit) {
     Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 2.dp))
     ListCard(entries) { e ->
-        ListRow(e.title, e.subtitle, e.icon, onClick = { open(if (e.title == "Reminders") Routes.reminders() else Routes.soon(e.title)) }, chevron = e.value == null) {
+        ListRow(e.title, e.subtitle, e.icon, onClick = { open(route(e.title)) }, chevron = e.value == null) {
             if (e.value != null) Text(e.value, style = MaterialTheme.typography.titleSmall)
         }
     }
+}
+
+private fun route(title: String) = when (title) {
+    "Reminders" -> Routes.reminders()
+    "Rooms" -> Routes.rooms()
+    "Agreements" -> Routes.AGREEMENTS
+    "Import tenants" -> Routes.IMPORT
+    else -> Routes.soon(title)
 }

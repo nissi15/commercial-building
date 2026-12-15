@@ -1,5 +1,6 @@
 package rw.diamondhouse.data.db
 
+import androidx.room.ColumnInfo
 import androidx.room.Entity
 import androidx.room.ForeignKey
 import androidx.room.Index
@@ -29,6 +30,9 @@ data class TenantEntity(
     val phone: String = "",
     val channel: Channel = Channel.WhatsApp,
     val archived: Boolean = false,
+    /** Tax number. */
+    @ColumnInfo(defaultValue = "") val tin: String = "",
+    @ColumnInfo(defaultValue = "") val otherPhone: String = "",
 )
 
 /** What a tenant pays, when, and for how long. One agreement can cover several rooms. */
@@ -48,7 +52,10 @@ data class AgreementEntity(
     val endedOn: LocalDate? = null,
     val openingDebt: Long = 0,
     val openingCredit: Long = 0,
-)
+) {
+    /** The day it really ends: early if it was ended, otherwise the end date. */
+    val lastDay: LocalDate get() = endedOn?.takeIf { it < end } ?: end
+}
 
 @Entity(
     tableName = "agreement_rooms",

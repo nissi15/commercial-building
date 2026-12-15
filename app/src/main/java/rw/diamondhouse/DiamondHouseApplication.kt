@@ -12,7 +12,7 @@ import rw.diamondhouse.data.db.DhDatabase
 /** Holds the one database and repository for the whole app. */
 class DiamondHouseApplication : Application() {
     val appScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    val repository: Repository by lazy { Repository(DhDatabase.open(this)) }
+    val repository: Repository by lazy { Repository(DhDatabase.open(this), settings) }
 
     val settings: Settings by lazy { Settings(this) }
 

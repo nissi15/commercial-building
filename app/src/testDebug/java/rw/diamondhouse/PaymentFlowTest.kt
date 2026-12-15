@@ -3,7 +3,6 @@ package rw.diamondhouse
 import android.content.Intent
 import android.graphics.Bitmap
 import android.graphics.Canvas
-import androidx.compose.ui.test.SemanticsMatcher
 import androidx.core.view.WindowCompat
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsNotDisplayed
@@ -12,8 +11,6 @@ import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
-import androidx.compose.ui.test.junit4.createAndroidComposeRule
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -25,7 +22,6 @@ import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -42,35 +38,7 @@ import java.io.File
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h914dp-xhdpi")
-class PaymentFlowTest {
-    @get:Rule val app = createAndroidComposeRule<MainActivity>()
-
-    private fun waitFor(m: SemanticsMatcher) = app.waitUntil(30_000) { app.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }
-    private fun see(text: String) { waitFor(hasText(text)); app.onAllNodesWithText(text)[0].assertExists() }
-    private fun tap(text: String, scroll: Boolean = false) {
-        val m = hasText(text) and hasClickAction()
-        waitFor(m)
-        val node = app.onAllNodes(m)[0]
-        if (scroll) node.performScrollTo()
-        node.performClick()
-        app.waitForIdle()
-    }
-    private fun tapIcon(name: String) {
-        waitFor(hasContentDescription(name))
-        app.onAllNodes(hasContentDescription(name))[0].performClick()
-        app.waitForIdle()
-    }
-    private fun shot(name: String) {
-        app.waitForIdle()
-        val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
-        app.runOnUiThread {
-            val view = app.activity.window.decorView
-            val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
-            view.draw(Canvas(picture))
-            file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
-        }
-    }
-
+class PaymentFlowTest : WholeApp() {
     /** The PDF writer needs a real Android, so this draws the same page as a picture. */
     private fun drawReceipt(receiptNo: String, name: String) {
         val repository = (app.activity.application as DiamondHouseApplication).repository

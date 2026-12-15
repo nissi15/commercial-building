@@ -19,12 +19,19 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.DatePicker
+import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -40,6 +47,7 @@ import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.Shape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -47,6 +55,9 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.Density
@@ -55,7 +66,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import rw.diamondhouse.ui.icons.Lucide
 import rw.diamondhouse.ui.theme.Dh
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.time.format.DateTimeFormatter
 import java.util.Locale
 
@@ -167,6 +180,56 @@ fun <T> ChoiceRow(icon: ImageVector, label: String, options: List<T>, selected: 
                 )
             }
         }
+    }
+}
+
+/** A form line the manager types in. */
+@Composable
+fun TextRow(
+    icon: ImageVector, label: String, value: String, onChange: (String) -> Unit,
+    hint: String = "", keyboard: KeyboardType = KeyboardType.Text, show: VisualTransformation = VisualTransformation.None,
+) {
+    FieldRow(icon, label) {
+        if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = Dh.Muted)
+        BasicTextField(
+            value, onChange, Modifier.fillMaxWidth().semantics { contentDescription = label },
+            textStyle = MaterialTheme.typography.bodyLarge.copy(textAlign = TextAlign.End), singleLine = true,
+            keyboardOptions = KeyboardOptions(
+                keyboardType = keyboard, imeAction = ImeAction.Next,
+                capitalization = if (keyboard == KeyboardType.Text) KeyboardCapitalization.Words else KeyboardCapitalization.None,
+            ),
+            visualTransformation = show,
+        )
+    }
+}
+
+/** A form line for an amount in RWF. Null or 0 shows as empty. */
+@Composable
+fun AmountRow(icon: ImageVector, label: String, value: Long?, onChange: (Long?) -> Unit) = TextRow(
+    icon, label, value?.takeIf { it > 0 }?.toString().orEmpty(),
+    { typed -> onChange(typed.filter(Char::isDigit).take(9).toLongOrNull()) }, "0 RWF", KeyboardType.Number, GroupedDigits,
+)
+
+/** A form line that opens a calendar. */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun DateRow(icon: ImageVector, label: String, date: LocalDate, onChange: (LocalDate) -> Unit) {
+    var open by remember { mutableStateOf(false) }
+    FieldRow(icon, label, onClick = { open = true }) { FieldValue(dateText(date)) }
+    if (open) {
+        val state = rememberDatePickerState(
+            initialSelectedDateMillis = date.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), yearRange = 2000..2060,
+        )
+        DatePickerDialog(
+            onDismissRequest = { open = false },
+            confirmButton = {
+                TextButton({
+                    open = false
+                    state.selectedDateMillis?.let { onChange(Instant.ofEpochMilli(it).atZone(ZoneOffset.UTC).toLocalDate()) }
+                }) { Text("OK") }
+            },
+            dismissButton = { TextButton({ open = false }) { Text("Cancel") } },
+        ) { DatePicker(state, showModeToggle = true) }
     }
 }
 

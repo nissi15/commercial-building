@@ -21,6 +21,7 @@ import androidx.compose.ui.unit.sp
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.domain.PaymentRow
 import rw.diamondhouse.domain.RentStatus
+import rw.diamondhouse.domain.Rooms
 import rw.diamondhouse.domain.TenantRow
 import rw.diamondhouse.domain.shortLabel
 import rw.diamondhouse.ui.Routes
@@ -121,7 +122,7 @@ enum class PaymentSort(val label: String, val order: Comparator<PaymentRow>) {
     Highest("Highest amount", compareByDescending<PaymentRow> { it.amount }.thenByDescending { it.receivedOn }),
     Lowest("Lowest amount", compareBy<PaymentRow> { it.amount }.thenByDescending { it.receivedOn }),
     Tenant("Tenant A–Z", compareBy<PaymentRow> { it.tenant.lowercase() }.thenByDescending { it.receivedOn }),
-    Room("Room", compareBy<PaymentRow> { it.room }.thenByDescending { it.receivedOn }),
+    Room("Room", compareBy<PaymentRow, String>(Rooms.order) { it.room }.thenByDescending { it.receivedOn }),
 }
 
 private const val PAGE = 50
@@ -176,6 +177,7 @@ fun TenantLine(t: TenantRow, sort: TenantSort? = null, onClick: () -> Unit) {
                     t.balance > 0 && t.late -> "Late"
                     t.balance > 0 -> "Due"
                     t.credit > 0 -> "Credit"
+                    t.status == RentStatus.NoRent -> "No rent"
                     else -> "Paid"
                 },
                 style = MaterialTheme.typography.bodySmall,

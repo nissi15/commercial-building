@@ -117,14 +117,23 @@ data class Statement(
 
 object Ledger {
 
+    private fun changesTo(lease: Lease, changes: List<RentChange>, month: YearMonth) =
+        changes.filter { it.tenantId == lease.tenantId && it.month <= month }.sortedBy { it.month }
+
+    /** The agreed rent in [month], before discounts, pauses and free months. */
+    fun rentAt(lease: Lease, changes: List<RentChange>, month: YearMonth): Long =
+        changesTo(lease, changes, month).lastOrNull { it.kind == RentChange.Kind.NewRent }?.amount ?: lease.monthlyRent
+
+    fun isPaused(lease: Lease, changes: List<RentChange>, month: YearMonth): Boolean =
+        changesTo(lease, changes, month).lastOrNull { it.kind == RentChange.Kind.Pause || it.kind == RentChange.Kind.Resume }
+            ?.kind == RentChange.Kind.Pause
+
     /** Rent charged for [month] under [lease], after any changes. */
     fun charge(lease: Lease, changes: List<RentChange>, month: YearMonth): Long {
         if (month < lease.firstMonth || month > lease.lastMonth) return 0
-        val mine = changes.filter { it.tenantId == lease.tenantId && it.month <= month }.sortedBy { it.month }
-        val rent = mine.lastOrNull { it.kind == RentChange.Kind.NewRent }?.amount ?: lease.monthlyRent
-        val pauseState = mine.lastOrNull { it.kind == RentChange.Kind.Pause || it.kind == RentChange.Kind.Resume }
-        if (pauseState?.kind == RentChange.Kind.Pause) return 0
-        val thisMonth = mine.filter { it.month == month }
+        if (isPaused(lease, changes, month)) return 0
+        val rent = rentAt(lease, changes, month)
+        val thisMonth = changesTo(lease, changes, month).filter { it.month == month }
         if (thisMonth.any { it.kind == RentChange.Kind.Waive }) return 0
         val discount = thisMonth.filter { it.kind == RentChange.Kind.Discount }.sumOf { it.amount }
         return (rent - discount).coerceAtLeast(0)
