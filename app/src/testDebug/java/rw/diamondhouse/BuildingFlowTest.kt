@@ -47,6 +47,7 @@ class BuildingFlowTest : WholeApp() {
         tap("Rooms", scroll = true); typeRoom("a4"); see("Room A04 is already rented by Bora Books"); shot("41-rooms-open")
         tap("D12", scroll = true)
         type("Monthly rent", "120000"); type("Due day", "5")
+        type("New room", "e5"); tap("Add tenant"); see("Tap Add room E5, or clear it"); type("New room", "")
         tap("Add tenant"); see("Rent by month"); see("Room D12"); see("120,000")
         tapIcon("Tenant details"); see("Edit tenant"); shot("21-details")
         tap("Edit tenant"); type("Phone", "0751"); see("Start with 072, 073, 078 or 079. For another country, start with +")

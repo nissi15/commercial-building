@@ -22,6 +22,8 @@ data class TenantDraft(
     val openingDebt: Long = 0,
     /** Paid ahead from before the app. */
     val openingCredit: Long = 0,
+    /** Typed under New room but not added yet. The form can't be saved until it is added or cleared. */
+    val newRoom: String = "",
 ) : Serializable {
     val roomCodes: List<String> get() = Rooms.split(rooms)
 
@@ -30,6 +32,7 @@ data class TenantDraft(
         name.isBlank() -> "Enter the tenant's name"
         Phone.check(phone) != null -> "Check the phone number, or leave it empty"
         Phone.check(otherPhone) != null -> "Check the second phone number, or leave it empty"
+        newRoom.isNotBlank() -> "Tap Add room ${Rooms.tidy(newRoom)}, or clear it"
         roomCodes.isEmpty() -> "Choose the room"
         rent == null || rent <= 0 -> "Enter the monthly rent"
         dueDay == null || dueDay !in 1..31 -> "Enter the day rent is due, from 1 to 31"

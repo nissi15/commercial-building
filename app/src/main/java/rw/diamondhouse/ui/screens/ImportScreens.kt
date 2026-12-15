@@ -244,7 +244,7 @@ private fun ImportRowScreen(
                 error = importProblems(others + checked, taken).last().firstOrNull()
                 if (error == null) done(checked)
             }, icon = Lucide.Check)
-            if (!row.skipped) PrimaryButton("Leave out", { done(row.copy(draft = d, skipped = true)) }, style = ButtonStyle.Alt)
+            if (!row.skipped) PrimaryButton("Leave out", { done(row.copy(draft = d.copy(newRoom = ""), skipped = true)) }, style = ButtonStyle.Alt)
         },
     ) {
         ScreenTitle(d.name.ifEmpty { "Check entry" })

@@ -31,12 +31,14 @@ fun Books.roomChoices(day: LocalDate, except: Long = 0): RoomChoices {
     return RoomChoices(rooms - rented.keys, rented.mapValues { (_, name) -> "is already rented by $name" })
 }
 
-/** The Rooms line of a form. Tapping it opens the vacant rooms under it. More than one can be chosen. */
+/**
+ * The Rooms line of a form. Tapping it opens the vacant rooms under it. More than one can be chosen.
+ * [typed] is a new room not added yet; [change] gives the chosen rooms and what is typed.
+ */
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun RoomsRow(rooms: String, choices: RoomChoices, change: (String) -> Unit) {
+fun RoomsRow(rooms: String, typed: String, choices: RoomChoices, change: (String, String) -> Unit) {
     var open by rememberSaveable { mutableStateOf(false) }
-    var typed by rememberSaveable { mutableStateOf("") }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     // Rooms chosen here that aren't in the vacant list stay visible, so they can be chosen again.
     var extra by rememberSaveable { mutableStateOf(Rooms.split(rooms)) }
@@ -46,10 +48,9 @@ fun RoomsRow(rooms: String, choices: RoomChoices, change: (String) -> Unit) {
     fun add() {
         val new = Rooms.split(typed).map { Rooms.asWritten(it, shown + choices.taken.keys) }
         val taken = new.firstOrNull { it in choices.taken && it !in shown }
-        if (taken != null) { error = "Room $taken ${choices.taken[taken]}"; return }
+        if (taken != null) { change(rooms, ""); error = "Room $taken ${choices.taken[taken]}"; return }
         extra = (extra + new).distinct()
-        change((picked + new).distinct().joinToString(", "))
-        typed = ""
+        change((picked + new).distinct().joinToString(", "), "")
         error = null
     }
 
@@ -61,12 +62,12 @@ fun RoomsRow(rooms: String, choices: RoomChoices, change: (String) -> Unit) {
                 shown.forEach { code ->
                     val on = code in picked
                     PillButton(
-                        code, { change((if (on) picked - code else picked + code).sortedWith(Rooms.order).joinToString(", ")) },
+                        code, { change((if (on) picked - code else picked + code).sortedWith(Rooms.order).joinToString(", "), typed) },
                         icon = if (on) Lucide.Check else null, on = on,
                     )
                 }
             }
-            TextRow(Lucide.Plus, "New room", typed, { typed = it.take(40); error = null }, "Not in the list")
+            TextRow(Lucide.Plus, "New room", typed, { change(rooms, it.take(40)); error = null }, "Not in the list")
             error?.let { Note(it, error = true) }
             if (typed.isNotBlank()) PillButton("Add room ${Rooms.tidy(typed)}", ::add, icon = Lucide.Plus)
         }

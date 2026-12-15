@@ -64,7 +64,7 @@ fun TenantFields(d: TenantDraft, change: (TenantDraft) -> Unit, rooms: RoomChoic
     }
     SectionLabel("Lease")
     FormCard {
-        RoomsRow(d.rooms, rooms) { change(d.copy(rooms = it)) }
+        RoomsRow(d.rooms, d.newRoom, rooms) { codes, typed -> change(d.copy(rooms = codes, newRoom = typed)) }
         if (withRent) {
             RowDivider()
             AmountRow(Lucide.Banknote, "Monthly rent", d.rent) { change(d.copy(rent = it)) }
