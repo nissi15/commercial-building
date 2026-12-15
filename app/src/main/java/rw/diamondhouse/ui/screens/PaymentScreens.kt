@@ -76,8 +76,7 @@ import rw.diamondhouse.ui.components.dateText
 import rw.diamondhouse.ui.components.rwf
 import rw.diamondhouse.ui.icons.Doodles
 import rw.diamondhouse.ui.icons.Lucide
-import rw.diamondhouse.ui.receiptText
-import rw.diamondhouse.ui.shareText
+import rw.diamondhouse.ui.shareReceipt
 import rw.diamondhouse.ui.theme.Dh
 import java.time.Instant
 import java.time.LocalDate
@@ -209,7 +208,19 @@ private fun PaymentDateDialog(books: Books, date: LocalDate, dismiss: () -> Unit
         onDismissRequest = dismiss,
         confirmButton = { TextButton({ state.selectedDateMillis?.let { choose(day(it)) } ?: dismiss() }) { Text("OK") } },
         dismissButton = { TextButton(dismiss) { Text("Cancel") } },
-    ) { DatePicker(state, showModeToggle = false) }
+    ) {
+        val closed = books.months.map { it.month }.filter(books::isClosed).maxOrNull()
+        DatePicker(
+            state, showModeToggle = false,
+            title = {
+                Text(
+                    if (closed == null) "Days after today can't be chosen."
+                    else "${closed.label()} is closed. Choose a later day, up to today.",
+                    Modifier.padding(start = 24.dp, end = 24.dp, top = 18.dp), style = MaterialTheme.typography.bodyMedium,
+                )
+            },
+        )
+    }
 }
 
 /** Where the money went: one line for one month, or an amount per month. */
@@ -261,12 +272,14 @@ fun ReceiptScreen(books: Books, paymentId: Long, back: () -> Unit, open: (String
     val p = books.payment(paymentId) ?: return
     val context = LocalContext.current
     val canReverse = !p.reversed && !p.closed
+    var failed by remember { mutableStateOf(false) }
     val reverse = { open(Routes.reverse(p.id)) }
     SubPage(
         back,
         action = { if (canReverse) CircleButton(Lucide.Undo2, "Reverse this payment", reverse) },
         bottom = {
-            PrimaryButton("Share receipt", { context.shareText(receiptText(books, p)) }, icon = Lucide.ArrowUpRight)
+            if (failed) Note("The PDF could not be made. Check that the phone has free space.", error = true)
+            PrimaryButton("Share receipt", { failed = !context.shareReceipt(books, p) }, icon = Lucide.ArrowUpRight)
             if (canReverse) PrimaryButton("Reverse payment", reverse, icon = Lucide.Undo2, style = ButtonStyle.Alt)
         },
     ) {

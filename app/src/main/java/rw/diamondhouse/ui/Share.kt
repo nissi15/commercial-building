@@ -1,15 +1,17 @@
 package rw.diamondhouse.ui
 
 import android.content.ActivityNotFoundException
+import android.content.ClipData
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import androidx.core.content.FileProvider
 import rw.diamondhouse.data.db.Channel
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.domain.PaymentRow
 import rw.diamondhouse.domain.Reminder
-import rw.diamondhouse.ui.components.dateText
-import rw.diamondhouse.ui.components.rwf
+import java.io.File
+import java.io.IOException
 
 private val whatsAppPackages = listOf("com.whatsapp", "com.whatsapp.w4b")
 
@@ -37,23 +39,20 @@ fun Context.openMessage(channel: Channel, phone: String, message: String): Boole
     }
 }
 
-fun Context.shareText(text: String) {
-    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
-    tryStart(Intent.createChooser(send, "Share receipt"))
+/** Makes the receipt PDF and opens the share sheet with it. Returns false if it could not be made. */
+fun Context.shareReceipt(books: Books, p: PaymentRow): Boolean {
+    val uri = try {
+        val file = File(File(cacheDir, "receipts").apply { mkdirs() }, "Receipt ${p.receiptNo}.pdf")
+        ReceiptPdf(this, books, p).write(file)
+        FileProvider.getUriForFile(this, "$packageName.files", file)
+    } catch (_: IOException) {
+        return false
+    }
+    val send = Intent(Intent.ACTION_SEND).setType("application/pdf")
+        .putExtra(Intent.EXTRA_STREAM, uri)
+        .putExtra(Intent.EXTRA_SUBJECT, "Receipt ${p.receiptNo}")
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    // The chooser only passes the permission on, and shows a preview, through the clip data.
+    send.clipData = ClipData.newRawUri("Receipt ${p.receiptNo}", uri)
+    return tryStart(Intent.createChooser(send, "Share receipt").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
 }
-
-/** The receipt as a message. */
-fun receiptText(books: Books, p: PaymentRow): String = buildList {
-    add("Diamond House")
-    add("Receipt ${p.receiptNo}" + if (p.reversed) " · REVERSED" else "")
-    add("")
-    add("${p.tenant} · Room ${p.room}")
-    add("Amount: ${rwf(p.amount)} RWF")
-    add("Date: ${dateText(p.receivedOn)}")
-    add("Method: ${p.method}")
-    if (p.reference.isNotEmpty()) add("Reference: ${p.reference}")
-    val parts = books.paidTowards(p.id)
-    if (parts.size == 1) add("Applied to: ${parts[0].label}")
-    else parts.forEach { add("${it.label}: ${rwf(it.amount)} RWF") }
-    books.tenant(p.tenantId)?.let { add("Balance due: ${rwf(it.balance.coerceAtLeast(0))} RWF") }
-}.joinToString("\n")

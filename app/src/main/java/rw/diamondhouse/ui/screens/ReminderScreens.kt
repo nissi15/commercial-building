@@ -37,8 +37,16 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.TextRange
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.OffsetMapping
 import androidx.compose.ui.text.input.TextFieldValue
+import androidx.compose.ui.text.input.TransformedText
+import androidx.compose.ui.text.input.VisualTransformation
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import rw.diamondhouse.data.db.Channel
@@ -52,6 +60,7 @@ import rw.diamondhouse.ui.components.ListRow
 import rw.diamondhouse.ui.components.Note
 import rw.diamondhouse.ui.components.PillButton
 import rw.diamondhouse.ui.components.PrimaryButton
+import rw.diamondhouse.ui.components.RowDivider
 import rw.diamondhouse.ui.components.ScreenTitle
 import rw.diamondhouse.ui.components.SectionLabel
 import rw.diamondhouse.ui.components.Segmented
@@ -66,6 +75,43 @@ import rw.diamondhouse.ui.theme.Dh
 private enum class Step { Choose, Write, Preview, Done }
 
 private val Channel.label get() = if (this == Channel.Sms) "SMS" else "WhatsApp"
+
+/** Shows each blank as [t]'s real details on grey, so the manager reads a message and not codes like {name}. */
+private class FilledBlanks(private val t: TenantRow?) : VisualTransformation {
+    override fun filter(text: AnnotatedString): TransformedText {
+        val blanks = Reminder.blanks(text.text)
+        // For each blank: where it was, and where its words are now.
+        val shown = mutableListOf<IntRange>()
+        val out = buildAnnotatedString {
+            var from = 0
+            blanks.forEach { b ->
+                append(text.text.substring(from, b.first))
+                val field = text.text.substring(b)
+                val words = t?.let { Reminder.value(field, it) }?.ifEmpty { null } ?: Reminder.FIELDS.first { it.first == field }.second
+                val start = length
+                withStyle(SpanStyle(background = Dh.Alt, fontWeight = FontWeight(640))) { append(words) }
+                shown += start until length
+                from = b.last + 1
+            }
+            append(text.text.substring(from))
+        }
+        return TransformedText(out, object : OffsetMapping {
+            override fun originalToTransformed(offset: Int) = move(offset, blanks, shown)
+            override fun transformedToOriginal(offset: Int) = move(offset, shown, blanks)
+        })
+    }
+
+    /** Moves a cursor position from one text to the other. Inside a blank it goes to the end of it. */
+    private fun move(offset: Int, from: List<IntRange>, to: List<IntRange>): Int {
+        var shift = 0
+        from.forEachIndexed { i, r ->
+            if (offset <= r.first) return offset + shift
+            if (offset <= r.last + 1) return to[i].last + 1
+            shift = to[i].last - r.last
+        }
+        return offset + shift
+    }
+}
 
 /**
  * Choose tenants, check the wording, then open each message in WhatsApp or SMS.
@@ -122,32 +168,45 @@ fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTe
                 }, icon = Lucide.MessageCircle)
             },
         ) {
-            ScreenTitle("Message template", if (chosen.size == 1) "1 private message" else "${chosen.size} private messages")
+            ScreenTitle("Reminder message", if (chosen.size == 1) "1 private message" else "${chosen.size} private messages")
             DhCard(padding = PaddingValues(18.dp)) {
-                Text("Reminder text", style = MaterialTheme.typography.titleMedium)
                 BasicTextField(
-                    template, { template = it; error = null },
-                    Modifier.fillMaxWidth().heightIn(min = 110.dp).semantics { contentDescription = "Reminder text" },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
+                    template,
+                    { typed ->
+                        template = if (typed.text == template.text) typed else {
+                            val (text, cursor) = Reminder.edit(template.text, typed.text, typed.selection.end)
+                            if (text == typed.text) typed else TextFieldValue(text, TextRange(cursor))
+                        }
+                        error = null
+                    },
+                    Modifier.fillMaxWidth().heightIn(min = 72.dp).semantics { contentDescription = "Reminder text" },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp),
+                    visualTransformation = remember(chosen.firstOrNull()) { FilledBlanks(chosen.firstOrNull()) },
                 )
+                RowDivider()
+                Text("Add to the message", style = MaterialTheme.typography.bodyMedium)
                 Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Reminder.FIELDS.forEach { f ->
-                        PillButton(f, {
+                    Reminder.FIELDS.forEach { (f, label) ->
+                        PillButton(label, {
                             val start = template.selection.min
                             template = TextFieldValue(
                                 template.text.replaceRange(start, template.selection.max, f), TextRange(start + f.length),
                             )
-                        })
+                        }, icon = Lucide.Plus)
                     }
                 }
             }
+            Note(
+                if (chosen.size > 1) "Shown for ${chosen[0].name}. The grey words change to each tenant's own details."
+                else "The grey words are filled in by the app.",
+            )
             SectionLabel("Recipients", if (tenantId == null) "Edit" else null) { step = Step.Choose }
             ListCard(chosen) { t ->
                 ListRow(t.name, t.room, Lucide.UserRound, onClick = { switch(t) }) {
                     Text(channel(t).label, style = MaterialTheme.typography.titleSmall)
                 }
             }
-            Note("Tap a tenant to switch between WhatsApp and SMS. Each message has only that tenant's details.")
+            Note("Tap a tenant to switch between WhatsApp and SMS.")
         }
 
         Step.Preview -> chosen.getOrNull(at)?.let { t ->
