@@ -33,6 +33,7 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
@@ -74,7 +75,7 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
 
         CollectionChart(months, months.indexOf(month)) { picked = it }
 
-        DhCard(padding = PaddingValues(0.dp)) {
+        DhCard(Modifier.edgeToEdge(), padding = PaddingValues(0.dp), shape = RectangleShape) {
             Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                 Half(Lucide.Clock, "Unpaid", rwfShort(month.outstanding), Modifier.weight(1f)) { open(Routes.DUE) }
                 Box(Modifier.fillMaxHeight().padding(vertical = 16.dp).width(1.dp).background(Dh.Divider))
@@ -162,7 +163,7 @@ private fun CollectionChart(months: List<MonthSummary>, picked: Int, onPick: (In
 /** One side of the Unpaid / Expenses card. */
 @Composable
 private fun Half(icon: ImageVector, label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
-    Column(modifier.pressable(onClick).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(modifier.pressable(onClick).padding(start = 34.dp, end = 14.dp, top = 16.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             Icon(icon, null, tint = Dh.Muted, modifier = Modifier.size(16.dp))
             Text(label, style = MaterialTheme.typography.bodyMedium)

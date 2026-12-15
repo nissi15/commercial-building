@@ -28,11 +28,21 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.unit.dp
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.DhCard
 import rw.diamondhouse.ui.components.ScreenTitle
 import rw.diamondhouse.ui.theme.Dh
+
+private val SideSpace = 14.dp
+
+/** Lets one item in a [TabPage] reach both sides of the screen, past the page's side space. */
+fun Modifier.edgeToEdge() = layout { item, limits ->
+    val side = SideSpace.roundToPx()
+    val placed = item.measure(limits.copy(minWidth = limits.maxWidth + 2 * side, maxWidth = limits.maxWidth + 2 * side))
+    layout(limits.maxWidth, placed.height) { placed.place(-side, 0) }
+}
 
 /**
  * Scrollable page for a bottom-tab screen. Leaves room for the floating nav bar.
@@ -47,7 +57,7 @@ fun TabPage(header: (@Composable () -> Unit)? = null, content: @Composable Colum
                 Modifier
                     .fillMaxSize()
                     .verticalScroll(rememberScrollState())
-                    .padding(horizontal = 14.dp),
+                    .padding(horizontal = SideSpace),
                 verticalArrangement = Arrangement.spacedBy(11.dp),
             ) {
                 // With a header, this and the 11dp spacing make the same gap as between cards.
