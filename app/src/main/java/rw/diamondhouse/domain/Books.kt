@@ -152,9 +152,15 @@ class Books(
         .sortedWith(compareByDescending<RentChangeEntity> { it.month }.thenByDescending { it.id })
 
     val roomRows: List<RoomRow> by lazy {
-        val owner = tenants.filter { it.state != LeaseState.Ended }.flatMap { t -> roomsOf(t.id).map { it to t } }.toMap()
+        // Someone moving in later comes first, so the tenant who has the room now replaces them.
+        val owner = tenants.filter { it.state != LeaseState.Ended }.sortedByDescending { it.state == LeaseState.NotStarted }.flatMap { t -> roomsOf(t.id).map { it to t } }.toMap()
         rooms.map { RoomRow(it, owner[it]) }
     }
+
+    /** Who has each room on or after [day], other than [except]. Rooms not in it can be rented from that day. */
+    fun rentedFrom(day: LocalDate, except: Long = 0): Map<String, String> = tenants
+        .filter { t -> t.id != except && agreement(t.id)?.endedOn.let { it == null || it >= maxOf(day, today) } }
+        .flatMap { t -> roomsOf(t.id).map { it to t.name } }.toMap()
 
     fun isPaused(tenantId: Long, month: YearMonth) = leases[tenantId]?.let { Ledger.isPaused(it, changes, month) } ?: false
     fun rentAt(tenantId: Long, month: YearMonth): Long = leases[tenantId]?.let { Ledger.rentAt(it, changes, month) } ?: 0

@@ -64,6 +64,7 @@ import androidx.compose.ui.unit.Density
 import androidx.compose.ui.unit.LayoutDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import rw.diamondhouse.domain.Phone
 import rw.diamondhouse.ui.icons.Lucide
 import rw.diamondhouse.ui.theme.Dh
 import java.time.Instant
@@ -199,6 +200,19 @@ fun TextRow(
                 capitalization = if (keyboard == KeyboardType.Text) KeyboardCapitalization.Words else KeyboardCapitalization.None,
             ),
             visualTransformation = show,
+        )
+    }
+}
+
+/** A form line for a phone number, checked while it is typed. */
+@Composable
+fun PhoneRow(label: String, value: String, hint: String, onChange: (String) -> Unit) {
+    val problem = Phone.check(value)
+    Column {
+        TextRow(Lucide.Phone, label, value, { onChange(Phone.typed(it)) }, hint, KeyboardType.Phone)
+        if (problem != null) Text(
+            problem.text, Modifier.fillMaxWidth().padding(bottom = 12.dp), textAlign = TextAlign.End,
+            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), color = if (problem.unfinished) Dh.Muted else Dh.Danger,
         )
     }
 }

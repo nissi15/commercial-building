@@ -1,11 +1,6 @@
 package rw.diamondhouse.ui.screens
 
-import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
-import androidx.compose.foundation.lazy.LazyRow
-import androidx.compose.foundation.lazy.items
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -28,7 +23,7 @@ import rw.diamondhouse.ui.components.DhCard
 import rw.diamondhouse.ui.components.ListCard
 import rw.diamondhouse.ui.components.ListRow
 import rw.diamondhouse.ui.components.Note
-import rw.diamondhouse.ui.components.PillButton
+import rw.diamondhouse.ui.components.PhoneRow
 import rw.diamondhouse.ui.components.PrimaryButton
 import rw.diamondhouse.ui.components.RowDivider
 import rw.diamondhouse.ui.components.ScreenTitle
@@ -41,7 +36,7 @@ import rw.diamondhouse.ui.icons.Lucide
 import java.time.LocalDate
 import java.time.YearMonth
 
-val Channel.title get() = if (this == Channel.Sms) "SMS" else "WhatsApp"
+val Channel.title get() = if (this == Channel.Sms) "SMS" else name
 
 /** A blank form: rent from the 1st of this month until the end of next year. */
 fun newDraft(today: LocalDate, room: String = "") =
@@ -52,16 +47,16 @@ fun newDraft(today: LocalDate, room: String = "") =
  * [withRent] is off when editing: rent and the end date change on their own screens, so past months keep their rent.
  */
 @Composable
-fun TenantFields(d: TenantDraft, change: (TenantDraft) -> Unit, vacant: List<String>, withRent: Boolean) {
+fun TenantFields(d: TenantDraft, change: (TenantDraft) -> Unit, rooms: RoomChoices, withRent: Boolean) {
     SectionLabel("Business and contact")
     FormCard {
         TextRow(Lucide.Building2, "Business", d.name, { change(d.copy(name = it)) }, "Name on receipts")
         RowDivider()
         TextRow(Lucide.UserRound, "Contact", d.contact, { change(d.copy(contact = it)) }, "Full name")
         RowDivider()
-        TextRow(Lucide.Phone, "Phone", d.phone, { change(d.copy(phone = it)) }, "078…", KeyboardType.Phone)
+        PhoneRow("Phone", d.phone, "078…") { change(d.copy(phone = it)) }
         RowDivider()
-        TextRow(Lucide.Phone, "Second phone", d.otherPhone, { change(d.copy(otherPhone = it)) }, "Optional", KeyboardType.Phone)
+        PhoneRow("Second phone", d.otherPhone, "Optional") { change(d.copy(otherPhone = it)) }
         RowDivider()
         TextRow(Lucide.Hash, "TIN", d.tin, { change(d.copy(tin = it)) }, "Optional", KeyboardType.Number)
         RowDivider()
@@ -69,7 +64,7 @@ fun TenantFields(d: TenantDraft, change: (TenantDraft) -> Unit, vacant: List<Str
     }
     SectionLabel("Lease")
     FormCard {
-        TextRow(Lucide.DoorClosed, "Rooms", d.rooms, { change(d.copy(rooms = it)) }, "A1, A2")
+        RoomsRow(d.rooms, rooms) { change(d.copy(rooms = it)) }
         if (withRent) {
             RowDivider()
             AmountRow(Lucide.Banknote, "Monthly rent", d.rent) { change(d.copy(rent = it)) }
@@ -84,13 +79,6 @@ fun TenantFields(d: TenantDraft, change: (TenantDraft) -> Unit, vacant: List<Str
         if (withRent) {
             RowDivider()
             DateRow(Lucide.CalendarX, "Ends", d.end) { change(d.copy(end = it)) }
-        }
-    }
-    val free = vacant - d.roomCodes.toSet()
-    if (free.isNotEmpty()) {
-        Text("Vacant rooms", style = MaterialTheme.typography.bodyMedium)
-        LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            items(free) { code -> PillButton(code, { change(d.copy(rooms = (d.roomCodes + code).joinToString(", "))) }, icon = Lucide.Plus) }
         }
     }
     SectionLabel("Before ${YearMonth.from(d.start).label()}")
@@ -122,7 +110,7 @@ fun NewTenantScreen(books: Books, room: String, save: Save, back: () -> Unit, ad
         },
     ) {
         ScreenTitle("New tenant")
-        TenantFields(d, { d = it; error = null }, books.vacant, withRent = true)
+        TenantFields(d, { d = it; error = null }, books.roomChoices(d.start), withRent = true)
     }
 }
 
@@ -150,7 +138,7 @@ fun EditTenantScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit)
         },
     ) {
         ScreenTitle("Edit tenant")
-        TenantFields(d, { d = it; error = null }, books.vacant, withRent = false)
+        TenantFields(d, { d = it; error = null }, books.roomChoices(books.today, tenantId), withRent = false)
     }
 }
 

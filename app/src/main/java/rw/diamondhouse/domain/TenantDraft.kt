@@ -28,8 +28,9 @@ data class TenantDraft(
     /** The first thing to fix, in words for the manager, or null if it can be saved. */
     fun problem(): String? = when {
         name.isBlank() -> "Enter the tenant's name"
-        phone.isNotBlank() && Reminder.internationalNumber(phone) == null -> "Check the phone number, or leave it empty"
-        roomCodes.isEmpty() -> "Enter the room"
+        Phone.check(phone) != null -> "Check the phone number, or leave it empty"
+        Phone.check(otherPhone) != null -> "Check the second phone number, or leave it empty"
+        roomCodes.isEmpty() -> "Choose the room"
         rent == null || rent <= 0 -> "Enter the monthly rent"
         dueDay == null || dueDay !in 1..31 -> "Enter the day rent is due, from 1 to 31"
         end.isBefore(start) -> "The end date is before the start date"

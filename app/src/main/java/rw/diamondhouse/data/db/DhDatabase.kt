@@ -56,7 +56,7 @@ interface DhDao {
     @Query("SELECT * FROM agreements WHERE tenantId = :tenantId ORDER BY start DESC, id DESC LIMIT 1") suspend fun agreementOf(tenantId: Long): AgreementEntity?
     @Query("SELECT roomCode FROM agreement_rooms WHERE agreementId = :agreementId") suspend fun roomsOf(agreementId: Long): List<String>
     @Query("DELETE FROM agreement_rooms WHERE agreementId = :agreementId") suspend fun clearRoomsOf(agreementId: Long)
-    @Query("SELECT COUNT(*) FROM rooms WHERE code = :code") suspend fun roomExists(code: String): Int
+    @Query("SELECT code FROM rooms") suspend fun roomCodes(): List<String>
     @Query("SELECT COUNT(*) FROM agreement_rooms WHERE roomCode = :code") suspend fun roomUses(code: String): Int
     @Query("DELETE FROM rooms WHERE code = :code") suspend fun deleteRoom(code: String)
     @Query("SELECT MAX(month) FROM closed_months") suspend fun lastClosed(): YearMonth?

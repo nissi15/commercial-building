@@ -48,7 +48,10 @@ fun TenantScreen(books: Books, tenantId: Long, back: () -> Unit, open: (String) 
         action = { CircleButton(Lucide.Ellipsis, "Tenant details", { open(Routes.details(t.id)) }) },
     ) {
         DhCard(padding = PaddingValues(18.dp), spacing = 11.dp) {
-            Tag("Room ${t.room}", icon = Lucide.DoorClosed)
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Tag("Room ${t.room}", icon = Lucide.DoorClosed)
+                if (books.agreement(t.id)?.endedOn != null) LeaseTag(books, t)
+            }
             Column {
                 Text(t.name, style = MaterialTheme.typography.headlineLarge)
                 Text("Monthly rent · ${rwf(t.monthlyRent)} RWF", style = MaterialTheme.typography.bodyMedium)

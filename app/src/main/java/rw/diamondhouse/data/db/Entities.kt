@@ -20,7 +20,8 @@ data class RoomEntity(
     val note: String = "",
 )
 
-enum class Channel { WhatsApp, Sms }
+/** How a tenant is reminded. Saved by name, so add new ones freely but never rename one. */
+enum class Channel { WhatsApp, Sms, Both }
 
 @Entity(tableName = "tenants")
 data class TenantEntity(

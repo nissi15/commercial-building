@@ -144,16 +144,17 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
     private suspend fun insert(d: TenantDraft, audit: Boolean = true): Long {
         d.problem()?.let { throw EntryRefused(it) }
         refuseIfClosedSince(YearMonth.from(d.start))
-        refuseIfTaken(d.roomCodes, except = 0, from = maxOf(d.start, today()))
+        val rooms = asWritten(d.roomCodes)
+        refuseIfTaken(rooms, except = 0, from = maxOf(d.start, today()))
         val id = dao.insertTenant(
             TenantEntity(0, d.name.trim(), d.contact.trim(), d.phone.trim(), d.channel, tin = d.tin.trim(), otherPhone = d.otherPhone.trim()),
         )
         val agreement = dao.insertAgreement(
             AgreementEntity(0, id, d.rent!!, d.dueDay!!, d.start, d.end, openingDebt = d.openingDebt, openingCredit = d.openingCredit),
         )
-        addMissingRooms(d.roomCodes)
-        dao.insertAgreementRooms(d.roomCodes.map { AgreementRoomEntity(agreement, it) })
-        if (audit) note("Tenant added", "${d.name.trim()} · ${d.roomCodes.joinToString(", ")}")
+        addMissingRooms(rooms)
+        dao.insertAgreementRooms(rooms.map { AgreementRoomEntity(agreement, it) })
+        if (audit) note("Tenant added", "${d.name.trim()} · ${rooms.joinToString(", ")}")
         return id
     }
 
@@ -167,7 +168,8 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
                 refuseIfClosedSince(YearMonth.from(minOf(d.start, a.start)))
             }
             val old = dao.roomsOf(a.id)
-            if (a.endedOn == null || a.endedOn >= today()) refuseIfTaken(d.roomCodes - old.toSet(), tenantId, today())
+            val rooms = asWritten(d.roomCodes)
+            if (a.endedOn == null || a.endedOn >= today()) refuseIfTaken(rooms - old.toSet(), tenantId, today())
             dao.updateTenant(
                 tenant.copy(
                     name = d.name.trim(), contactName = d.contact.trim(), phone = d.phone.trim(), otherPhone = d.otherPhone.trim(),
@@ -175,10 +177,10 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
                 ),
             )
             dao.updateAgreement(a.copy(dueDay = d.dueDay!!, start = d.start, openingDebt = d.openingDebt, openingCredit = d.openingCredit))
-            if (old.toSet() != d.roomCodes.toSet()) {
-                addMissingRooms(d.roomCodes)
+            if (old.toSet() != rooms.toSet()) {
+                addMissingRooms(rooms)
                 dao.clearRoomsOf(a.id)
-                dao.insertAgreementRooms(d.roomCodes.map { AgreementRoomEntity(a.id, it) })
+                dao.insertAgreementRooms(rooms.map { AgreementRoomEntity(a.id, it) })
             }
             note("Tenant edited", d.name.trim())
         }
@@ -205,11 +207,13 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
     }
 
     suspend fun addRoom(code: String) {
-        val room = Rooms.tidy(code)
-        if (room.isEmpty()) throw EntryRefused("Enter the room")
-        if (',' in room || ';' in room) throw EntryRefused("Add one room at a time")
+        val typed = Rooms.tidy(code)
+        if (typed.isEmpty()) throw EntryRefused("Enter the room")
+        if (',' in typed || ';' in typed) throw EntryRefused("Add one room at a time")
         db.withTransaction {
-            if (dao.roomExists(room) > 0) throw EntryRefused("Room $room already exists")
+            val known = dao.roomCodes()
+            val room = Rooms.asWritten(typed, known)
+            if (room in known) throw EntryRefused("Room $room already exists")
             dao.insertRooms(listOf(RoomEntity(room)))
             note("Room added", room)
         }
@@ -285,6 +289,16 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
         note("Agreement ended", "${dao.tenant(tenantId)?.name} · last day $lastDay")
     }
 
+    /** Puts back the end date an agreement had before it was ended. Rent carries on from the month after the last day. */
+    suspend fun undoEnding(tenantId: Long) = db.withTransaction {
+        val a = agreement(tenantId)
+        val lastDay = a.endedOn ?: return@withTransaction
+        refuseIfClosedSince(YearMonth.from(lastDay).plusMonths(1))
+        refuseIfTaken(dao.roomsOf(a.id), tenantId, today())
+        dao.updateAgreement(a.copy(endedOn = null))
+        note("Ending undone", "${dao.tenant(tenantId)?.name} · ends ${a.end}")
+    }
+
     // --- Months ---
 
     /** Locks a finished month. Months close in order, so nothing earlier can change under a closed one. */
@@ -301,8 +315,14 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
     private suspend fun agreement(tenantId: Long): AgreementEntity =
         dao.agreementOf(tenantId) ?: throw EntryRefused("This tenant has no agreement")
 
+    /** Typing A4 when the building already has A04 means that room, not a second one. */
+    private suspend fun asWritten(codes: List<String>): List<String> {
+        val known = dao.roomCodes()
+        return codes.map { Rooms.asWritten(it, known) }.distinct()
+    }
+
     private suspend fun addMissingRooms(codes: List<String>) =
-        dao.insertRooms(codes.distinct().filter { dao.roomExists(it) == 0 }.map { RoomEntity(it) })
+        dao.insertRooms((asWritten(codes).distinctBy(Rooms::key) - dao.roomCodes().toSet()).map { RoomEntity(it) })
 
     private suspend fun refuseIfTaken(codes: List<String>, except: Long, from: LocalDate) = codes.forEach { code ->
         dao.roomTakenBy(code, except, from)?.let { throw EntryRefused("Room $code is already rented by $it") }

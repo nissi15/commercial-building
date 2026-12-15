@@ -56,13 +56,14 @@ private const val DOCX = "application/vnd.openxmlformats-officedocument.wordproc
  * [taken] maps rooms that are already rented to the tenant who has them.
  */
 fun importProblems(rows: List<ImportRow>, taken: Map<String, String>): List<List<String>> {
-    val users = rows.filterNot { it.skipped }.flatMap { r -> r.draft.roomCodes.map { it to r.number } }.groupBy({ it.first }, { it.second })
+    val users = rows.filterNot { it.skipped }.flatMap { r -> r.draft.roomCodes.map { Rooms.key(it) to r.number } }.groupBy({ it.first }, { it.second })
+    val rented = taken.mapKeys { Rooms.key(it.key) }
     return rows.map { r ->
         if (r.skipped) return@map emptyList()
         val clashes = r.draft.roomCodes.flatMap { code ->
             listOfNotNull(
-                users.getValue(code).firstOrNull { it != r.number }?.let { "Room $code is also on row $it" },
-                taken[code]?.let { "Room $code is already rented by $it" },
+                users.getValue(Rooms.key(code)).firstOrNull { it != r.number }?.let { "Room $code is also on row $it" },
+                rented[Rooms.key(code)]?.let { "Room $code is already rented by $it" },
             )
         }
         // What the file got wrong says more than "Enter the room", so that comes first.
@@ -98,8 +99,8 @@ fun ImportScreen(
                 PrimaryButton("Yes, start empty", { save({ error = it }, started) { importTenants(emptyList(), emptyList(), replaceSample = true) } }, style = ButtonStyle.Danger)
                 PrimaryButton("Cancel", { emptying = false }, style = ButtonStyle.Alt)
             } else {
-                // Some phones give a Word file a general type, so any file can be picked and is checked when read.
-                PrimaryButton("Choose Word file", { error = null; pick.launch(arrayOf(DOCX, "application/octet-stream", "*/*")) }, icon = Lucide.FileInput)
+                // Some phones give a Word file the type of an unknown file, so those can be picked too. It is checked when read.
+                PrimaryButton("Choose Word file", { error = null; pick.launch(arrayOf(DOCX, "application/octet-stream")) }, icon = Lucide.FileInput)
                 if (sample) PrimaryButton("Start with an empty building", { emptying = true; error = null }, style = ButtonStyle.Alt)
             }
         },
@@ -151,7 +152,12 @@ fun ImportReviewScreen(
     val row = editing?.let { n -> rows.firstOrNull { it.number == n } }
     if (row != null) {
         // Only clashes are shown here: the form itself checks the rest.
-        ImportRowScreen(row, taken, rows.filter { it.number != row.number && !it.skipped }, { editing = null }) { change(it); editing = null }
+        val others = rows.filter { it.number != row.number && !it.skipped }
+        val used = others.flatMap { r -> r.draft.roomCodes.map { it to "is also on row ${r.number}" } }.toMap() + taken.mapValues { "is already rented by ${it.value}" }
+        // Rooms nobody has: those left out of the list, and the vacant ones already in the app.
+        val free = (rows.filter { it.skipped }.flatMap { it.draft.roomCodes } + if (sample) emptyList() else books.vacant)
+            .distinctBy(Rooms::key).filter { room -> used.keys.none { Rooms.key(it) == Rooms.key(room) } }
+        ImportRowScreen(row, taken, others, RoomChoices(free, used), { editing = null }) { change(it); editing = null }
         return
     }
     // Going back would throw away the rows already checked, so ask once.
@@ -169,13 +175,16 @@ fun ImportReviewScreen(
                     save({ error = it }, imported) { importTenants(ready.map { rows[it].draft }, vacant, replaceSample = sample) }
                 }, icon = Lucide.Check)
                 PrimaryButton("Cancel", { confirming = false }, style = ButtonStyle.Alt)
+            } else if (toCheck.isNotEmpty()) {
+                PrimaryButton("Check ${if (toCheck.size == 1) "1 row" else "${toCheck.size} rows"} first", {
+                    leaving = false
+                    error = null
+                    filter = 0
+                    editing = rows[toCheck.first()].number
+                }, icon = Lucide.ArrowRight)
             } else PrimaryButton("Import ${tenants(ready.size)}", {
                 leaving = false
-                error = when {
-                    toCheck.isNotEmpty() -> if (toCheck.size == 1) "Check or leave out the marked row first" else "Check or leave out the ${toCheck.size} marked rows first"
-                    ready.isEmpty() -> "There is nobody to import"
-                    else -> { confirming = true; null }
-                }
+                if (ready.isEmpty()) error = "There is nobody to import" else { error = null; confirming = true }
             }, icon = Lucide.FileInput)
         },
     ) {
@@ -218,7 +227,10 @@ fun ImportReviewScreen(
 
 /** One row: what the file said, next to what will be saved. */
 @Composable
-private fun ImportRowScreen(row: ImportRow, taken: Map<String, String>, others: List<ImportRow>, back: () -> Unit, done: (ImportRow) -> Unit) {
+private fun ImportRowScreen(
+    row: ImportRow, taken: Map<String, String>, others: List<ImportRow>, rooms: RoomChoices,
+    back: () -> Unit, done: (ImportRow) -> Unit,
+) {
     var d by rememberSaveable { mutableStateOf(row.draft) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     BackHandler(onBack = back)
@@ -243,6 +255,6 @@ private fun ImportRowScreen(row: ImportRow, taken: Map<String, String>, others: 
         DhCard(padding = PaddingValues(horizontal = 18.dp, vertical = 12.dp), spacing = 0.dp) {
             Column(verticalArrangement = Arrangement.spacedBy(0.dp)) { row.source.forEach { (title, value) -> SumRow(title, value) } }
         }
-        TenantFields(d, { d = it; error = null }, emptyList(), withRent = true)
+        TenantFields(d, { d = it; error = null }, rooms, withRent = true)
     }
 }

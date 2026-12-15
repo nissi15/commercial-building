@@ -63,6 +63,14 @@ private val LeaseState.tone get() = when (this) {
     else -> TagTone.Warn
 }
 
+/** Where an agreement stands. Once an end is set, it says when, so it is clear that ending it worked. */
+@Composable
+fun LeaseTag(books: Books, t: TenantRow) {
+    val endedOn = books.agreement(t.id)?.endedOn
+    if (endedOn == null || t.state == LeaseState.Ended) Tag(t.state.title, t.state.tone)
+    else Tag(if (endedOn == books.today) "Ends today" else "Ends on ${dateText(endedOn).substringBeforeLast(' ')}", TagTone.Warn)
+}
+
 enum class AgreementSort(val label: String) { End("Ending first"), Name("Name A–Z"), Room("Room") }
 
 @Composable
@@ -79,8 +87,9 @@ fun AgreementsScreen(books: Books, save: Save, back: () -> Unit, open: (String) 
         }
         books.tenants.filter { t ->
             t.matches(query) && when (filter) {
-                1 -> t.state == LeaseState.EndsSoon || t.state == LeaseState.Expired
-                2 -> t.state == LeaseState.Ended
+                // Somebody who is leaving has nothing to renew.
+                1 -> (t.state == LeaseState.EndsSoon && books.agreement(t.id)?.endedOn == null) || t.state == LeaseState.Expired
+                2 -> books.agreement(t.id)?.endedOn != null
                 else -> true
             }
         }.sortedWith(order)
@@ -99,7 +108,7 @@ fun AgreementsScreen(books: Books, save: Save, back: () -> Unit, open: (String) 
             ListCard(shown, empty = if (filter == 1) "Nothing to renew" else "No agreements") { t ->
                 val end = books.agreement(t.id)?.lastDay?.let(::dateText).orEmpty()
                 ListRow(t.name, "${t.room} · ${if (t.state == LeaseState.Ended || t.state == LeaseState.Expired) "ended" else "ends"} $end", Lucide.FileText, onClick = { open(Routes.agreement(t.id)) }) {
-                    Tag(t.state.title, t.state.tone)
+                    LeaseTag(books, t)
                 }
             }
         }
@@ -121,10 +130,22 @@ fun AgreementScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit, 
     val changes = books.rentChanges(tenantId)
     var removing by rememberSaveable { mutableStateOf<Long?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    SubPage(back, bottom = { PrimaryButton("Renew agreement", { open(Routes.renew(tenantId)) }, icon = Lucide.CalendarDays) }) {
+    val gone = t.state == LeaseState.Ended
+    val owes = t.balance > 0
+    val undo: () -> Unit = { error = null; save({ error = it }, {}) { undoEnding(tenantId) } }
+    SubPage(
+        back,
+        bottom = {
+            error?.let { Note(it, error = true) }
+            if (gone && owes) PrimaryButton("Record payment", { open(Routes.pay(tenantId)) }, icon = Lucide.Plus)
+            if (gone && !owes && t.credit == 0L) PrimaryButton("Archive tenant", { open(Routes.archive(tenantId)) }, icon = Lucide.Archive)
+            PrimaryButton("Renew agreement", { open(Routes.renew(tenantId)) }, icon = Lucide.CalendarDays, style = if (gone) ButtonStyle.Alt else ButtonStyle.Primary)
+            if (a.endedOn != null && !gone) PrimaryButton("Undo ending", undo, icon = Lucide.Undo2, style = ButtonStyle.Alt)
+        },
+    ) {
         ScreenTitle("Agreement", t.name)
         DhCard(padding = PaddingValues(18.dp), spacing = 8.dp) {
-            Row { Tag(t.state.title, t.state.tone) }
+            Row { LeaseTag(books, t) }
             Column {
                 Money(t.monthlyRent)
                 Text("Monthly rent · ${t.room}", style = MaterialTheme.typography.bodyMedium)
@@ -133,17 +154,29 @@ fun AgreementScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit, 
             SumRow("Starts", dateText(a.start))
             SumRow(if (a.endedOn != null) "Last day" else "Ends", dateText(a.lastDay))
             SumRow("Rent due", "${ordinal(a.dueDay)} of the month")
+            if (a.endedOn != null) {
+                SumRow("Balance due", "${rwf(t.balance.coerceAtLeast(0))} RWF")
+                if (t.credit > 0) SumRow("Paid ahead", "${rwf(t.credit)} RWF")
+            }
         }
+        if (a.endedOn != null) Note(
+            when {
+                !gone -> "The room becomes vacant the day after the last day. You can undo this if it was a mistake."
+                owes -> "The room is vacant. ${t.name} stays in the Due list until this is paid."
+                t.credit > 0 -> "The room is vacant. ${rwf(t.credit)} RWF was paid ahead and should be given back."
+                else -> "The room is vacant and everything is settled. Archive the tenant to take them off your list. Receipts are kept."
+            },
+        )
         if (t.state == LeaseState.Expired) Note("This agreement has passed its end date, so no new rent is being added. Renew it or end it.", error = true)
         val actions = listOfNotNull(
             Triple("Change or pause rent", Lucide.SlidersHorizontal, Routes.changeRent(tenantId)).takeIf { t.state != LeaseState.Ended },
             Triple("End agreement", Lucide.CalendarX, Routes.endAgreement(tenantId)).takeIf { a.endedOn == null },
         )
+        if (gone) ListCard(listOf("Undo ending")) { ListRow(it, "Ended by mistake", Lucide.Undo2, onClick = undo) }
         if (actions.isNotEmpty()) ListCard(actions) { (title, icon, route) -> ListRow(title, icon = icon, onClick = { open(route) }, chevron = true) }
 
         if (changes.isNotEmpty()) {
             SectionLabel("Rent changes")
-            error?.let { Note(it, error = true) }
             ListCard(changes) { c ->
                 val locked = books.lastClosed?.let { it >= c.month } ?: false
                 Column {
@@ -271,10 +304,11 @@ fun RenewScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit) {
 }
 
 @Composable
-fun EndAgreementScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit) {
+fun EndAgreementScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit, ended: () -> Unit) {
     val t = books.tenant(tenantId) ?: return
     val a = books.agreement(tenantId) ?: return
     var dayText by rememberSaveable { mutableStateOf(minOf(books.today, a.end).toString()) }
+    var confirming by rememberSaveable { mutableStateOf(false) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val day = LocalDate.parse(dayText)
     val (due, credit) = books.afterEnding(tenantId, day)
@@ -282,20 +316,58 @@ fun EndAgreementScreen(books: Books, tenantId: Long, save: Save, back: () -> Uni
         back,
         bottom = {
             error?.let { Note(it, error = true) }
-            PrimaryButton(
-                "End agreement", { error = null; save({ error = it }, back) { endAgreement(tenantId, day) } },
-                icon = Lucide.CalendarX, style = ButtonStyle.Danger,
-            )
-            PrimaryButton("Cancel", back, style = ButtonStyle.Alt)
+            if (confirming) {
+                Note("End the agreement with ${t.name} on ${dateText(day)}?", error = true)
+                PrimaryButton(
+                    "Yes, end it", { error = null; confirming = false; save({ error = it }, ended) { endAgreement(tenantId, day) } },
+                    icon = Lucide.CalendarX, style = ButtonStyle.Danger,
+                )
+                PrimaryButton("Cancel", { confirming = false }, style = ButtonStyle.Alt)
+            } else {
+                PrimaryButton("End agreement", { error = null; confirming = true }, icon = Lucide.CalendarX, style = ButtonStyle.Danger)
+                PrimaryButton("Cancel", back, style = ButtonStyle.Alt)
+            }
         },
     ) {
         ScreenTitle("End agreement", "${t.name} · ${t.room}")
-        FormCard { DateRow(Lucide.CalendarDays, "Last day", day) { dayText = it.toString(); error = null } }
+        FormCard { DateRow(Lucide.CalendarDays, "Last day", day) { dayText = it.toString(); error = null; confirming = false } }
         DhCard(padding = PaddingValues(horizontal = 18.dp, vertical = 14.dp), spacing = 4.dp) {
             SumRow("Was ending", dateText(a.lastDay))
             SumRow("Balance due", "${rwf(due)} RWF")
             SumRow("Paid ahead", "${rwf(credit)} RWF")
         }
         Note("${YearMonth.from(day).label()} is still charged in full. No rent is added after it, and the room is free from the next day. What is owed and all receipts are kept.")
+    }
+}
+
+/** Shown once, right after ending: what happened, and what is left to settle. */
+@Composable
+fun AgreementEndedScreen(books: Books, tenantId: Long, back: () -> Unit, open: (String) -> Unit) {
+    val t = books.tenant(tenantId) ?: return
+    val a = books.agreement(tenantId) ?: return
+    val (due, credit) = books.afterEnding(tenantId, a.lastDay)
+    SubPage(
+        back,
+        bottom = {
+            if (due > 0) PrimaryButton("Record payment", { open(Routes.pay(tenantId)) }, icon = Lucide.Plus)
+            PrimaryButton("Done", back, style = if (due > 0) ButtonStyle.Alt else ButtonStyle.Primary)
+        },
+    ) {
+        ScreenTitle("Agreement ended", "${t.name} · ${t.room}")
+        DhCard(padding = PaddingValues(18.dp), spacing = 8.dp) {
+            Row { LeaseTag(books, t) }
+            SumRow("Last day", dateText(a.lastDay))
+            SumRow("Room ${t.room}", if (a.lastDay < books.today) "Vacant now" else "Vacant from ${dateText(a.lastDay.plusDays(1))}")
+            RowDivider()
+            SumRow("Balance due", "${rwf(due)} RWF", big = true)
+            if (credit > 0) SumRow("Give back", "${rwf(credit)} RWF", big = true)
+        }
+        Note(
+            when {
+                due > 0 -> "${t.name} stays in the Due list until this is paid. You can still send reminders."
+                credit > 0 -> "This was paid ahead for months after the last day."
+                else -> "Everything is settled."
+            },
+        )
     }
 }

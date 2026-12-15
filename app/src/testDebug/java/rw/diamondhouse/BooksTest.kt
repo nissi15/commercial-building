@@ -5,6 +5,7 @@ import org.junit.Test
 import rw.diamondhouse.data.Seed
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.domain.Records
+import rw.diamondhouse.domain.Phone
 import rw.diamondhouse.domain.Reminder
 import rw.diamondhouse.domain.RentStatus
 import java.time.LocalDate
@@ -118,5 +119,11 @@ class BooksTest {
             assertEquals("250788123456", Reminder.internationalNumber(n))
         assertEquals(null, Reminder.internationalNumber(""))
         assertEquals(null, Reminder.internationalNumber("12345"))
+        assertEquals("256772123456", Reminder.internationalNumber("+256 772 123 456"))
+        for (n in listOf("0751234567", "078812345", "07881234567", "+250 751 234 567", "0788-12a456", "256772123456"))
+            assertEquals(n, null, Reminder.internationalNumber(n))
+        for (n in listOf("", "0729999999", "0731234567", "0791234567")) assertEquals(n, null, Phone.check(n))
+        for (n in listOf("0", "07", "078", "25", "+25", "+2507", "7", "078812345")) assertEquals(n, true, Phone.check(n)!!.unfinished)
+        for (n in listOf("1", "06", "075", "+25075", "07881234567")) assertEquals(n, false, Phone.check(n)!!.unfinished)
     }
 }

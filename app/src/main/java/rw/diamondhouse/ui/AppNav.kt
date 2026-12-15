@@ -57,6 +57,7 @@ import rw.diamondhouse.ui.screens.ComingSoonScreen
 import rw.diamondhouse.ui.screens.EditTenantScreen
 import rw.diamondhouse.ui.screens.EndAgreementScreen
 import rw.diamondhouse.ui.screens.HomeScreen
+import rw.diamondhouse.ui.screens.AgreementEndedScreen
 import rw.diamondhouse.ui.screens.ImportReviewScreen
 import rw.diamondhouse.ui.screens.ImportScreen
 import rw.diamondhouse.ui.screens.MoneyScreen
@@ -168,7 +169,13 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             page(Routes.AGREEMENT, number("id")) { b, a -> AgreementScreen(b, a.getLong("id"), vm.save, back, open) }
             page(Routes.CHANGE_RENT, number("id")) { b, a -> ChangeRentScreen(b, a.getLong("id"), vm.save, back) }
             page(Routes.RENEW, number("id")) { b, a -> RenewScreen(b, a.getLong("id"), vm.save, back) }
-            page(Routes.END_AGREEMENT, number("id")) { b, a -> EndAgreementScreen(b, a.getLong("id"), vm.save, back) }
+            page(Routes.END_AGREEMENT, number("id")) { b, a ->
+                val id = a.getLong("id")
+                EndAgreementScreen(b, id, vm.save, back) {
+                    nav.navigate(Routes.agreementEnded(id)) { popUpTo(Routes.END_AGREEMENT) { inclusive = true } }
+                }
+            }
+            page(Routes.AGREEMENT_ENDED, number("id")) { b, a -> AgreementEndedScreen(b, a.getLong("id"), back, open) }
             page(Routes.ROOMS, text("vacant")) { b, a -> RoomsScreen(b, a.getString("vacant") == "true", back, open) }
             page(Routes.ROOM, text("code")) { b, a -> RoomScreen(b, a.getString("code").orEmpty(), vm.save, back, open) }
             page(Routes.NEW_ROOM) { _, _ -> NewRoomScreen(vm.save, back) }

@@ -33,6 +33,7 @@ object Routes {
     const val CHANGE_RENT = "changeRent/{id}"
     const val RENEW = "renew/{id}"
     const val END_AGREEMENT = "endAgreement/{id}"
+    const val AGREEMENT_ENDED = "agreementEnded/{id}"
     const val ROOMS = "rooms?vacant={vacant}"
     const val ROOM = "room/{code}"
     const val NEW_ROOM = "newRoom"
@@ -57,6 +58,7 @@ object Routes {
     fun changeRent(tenantId: Long) = "changeRent/$tenantId"
     fun renew(tenantId: Long) = "renew/$tenantId"
     fun endAgreement(tenantId: Long) = "endAgreement/$tenantId"
+    fun agreementEnded(tenantId: Long) = "agreementEnded/$tenantId"
     fun rooms(vacantOnly: Boolean = false) = "rooms?vacant=$vacantOnly"
     fun room(code: String) = "room/" + Uri.encode(code)
     fun month(month: YearMonth) = "month/$month"

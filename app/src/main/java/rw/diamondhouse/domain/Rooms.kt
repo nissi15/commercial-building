@@ -7,7 +7,14 @@ object Rooms {
         code.trim().uppercase().replace(Regex("\\s+"), " ").replace(Regex("\\s*\\(P\\)"), "(p)")
 
     /** "A1, a2" → [A1, A2]. */
-    fun split(text: String): List<String> = text.split(',', ';').map(::tidy).filter { it.isNotEmpty() }.distinct()
+    fun split(text: String): List<String> = text.split(',', ';').map(::tidy).filter { it.isNotEmpty() }.distinctBy(::key)
+
+    /** The same for every way of writing one room: "A4", "A04" and "a 4". Only for comparing, never shown. */
+    fun key(code: String): String = tidy(code).replace(" ", "").replace(Regex("(?<!\\d)0+(?=\\d)"), "")
+
+    /** The way [code] is already written in [known], or [code] itself if it is a new room. */
+    fun asWritten(code: String, known: Collection<String>): String =
+        tidy(code).let { room -> if (room in known) room else known.firstOrNull { key(it) == key(room) } ?: room }
 
     /** A2 comes before A10. */
     val order: Comparator<String> = Comparator { a, b ->

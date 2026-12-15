@@ -74,7 +74,8 @@ import rw.diamondhouse.ui.theme.Dh
 
 private enum class Step { Choose, Write, Preview, Done }
 
-private val Channel.label get() = if (this == Channel.Sms) "SMS" else "WhatsApp"
+/** The apps to open for one tenant. */
+private val Channel.ways get() = if (this == Channel.Both) listOf(Channel.WhatsApp, Channel.Sms) else listOf(this)
 
 /** Shows each blank as [t]'s real details on grey, so the manager reads a message and not codes like {name}. */
 private class FilledBlanks(private val t: TenantRow?) : VisualTransformation {
@@ -123,19 +124,19 @@ fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTe
     var step by rememberSaveable { mutableStateOf(if (tenantId == null) Step.Choose else Step.Write) }
     var ids by rememberSaveable { mutableStateOf(tenantId?.let { listOf(it) } ?: emptyList()) }
     // Tenants whose channel was switched, for this round only.
-    var switched by rememberSaveable { mutableStateOf(emptyList<Long>()) }
+    var switched by rememberSaveable { mutableStateOf(emptyMap<Long, Channel>()) }
     var template by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(savedTemplate, TextRange(savedTemplate.length)))
     }
     var at by rememberSaveable { mutableIntStateOf(0) }
-    var opened by rememberSaveable { mutableStateOf(emptyList<Long>()) }
+    // Messages opened so far: the tenant, and in which app.
+    var opened by rememberSaveable { mutableStateOf(emptyList<Pair<Long, Channel>>()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
 
     val chosen = remember(books, ids) { ids.mapNotNull { books.tenant(it) } }
-    fun channel(t: TenantRow) =
-        if (t.id !in switched) t.channel else if (t.channel == Channel.Sms) Channel.WhatsApp else Channel.Sms
-    fun switch(t: TenantRow) {
-        switched = if (t.id in switched) switched - t.id else switched + t.id
+    fun channel(t: TenantRow) = switched[t.id] ?: t.channel
+    fun switch(t: TenantRow, to: Channel) {
+        switched = switched + (t.id to to)
         error = null
     }
 
@@ -202,11 +203,11 @@ fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTe
             )
             SectionLabel("Recipients", if (tenantId == null) "Edit" else null) { step = Step.Choose }
             ListCard(chosen) { t ->
-                ListRow(t.name, t.room, Lucide.UserRound, onClick = { switch(t) }) {
-                    Text(channel(t).label, style = MaterialTheme.typography.titleSmall)
+                ListRow(t.name, t.room, Lucide.UserRound, onClick = { switch(t, Channel.entries[(channel(t).ordinal + 1) % Channel.entries.size]) }) {
+                    Text(channel(t).title, style = MaterialTheme.typography.titleSmall)
                 }
             }
-            Note("Tap a tenant to switch between WhatsApp and SMS.")
+            Note("Tap a tenant to switch between WhatsApp, SMS and both.")
         }
 
         Step.Preview -> chosen.getOrNull(at)?.let { t ->
@@ -216,23 +217,22 @@ fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTe
                 error = null
                 if (at + 1 < chosen.size) at++ else step = Step.Done
             }
-            val openIt: () -> Unit = {
-                if (context.openMessage(via, t.phone, message)) {
+            val openIn: (Channel) -> Unit = { way ->
+                if (context.openMessage(way, t.phone, message)) {
                     error = null
-                    if (t.id !in opened) opened = opened + t.id
-                } else error = if (via == Channel.Sms) "No SMS app found on this phone." else "WhatsApp isn't installed. Try SMS."
+                    if (t.id to way !in opened) opened = opened + (t.id to way)
+                } else error = if (way == Channel.Sms) "No SMS app found on this phone." else "WhatsApp isn't installed. Try SMS."
             }
+            val (done, waiting) = via.ways.partition { t.id to it in opened }
             SubPage(
                 back, middle = "${at + 1} of ${chosen.size}",
                 bottom = {
                     error?.let { Note(it, error = true) }
-                    if (t.id in opened) {
-                        PrimaryButton(if (at + 1 < chosen.size) "Next tenant" else "Finish", next, icon = Lucide.ArrowRight)
-                        PrimaryButton("Open ${via.label} again", openIt, style = ButtonStyle.Alt)
-                    } else {
-                        PrimaryButton("Open ${via.label}", openIt, icon = Lucide.MessageSquare)
-                        PrimaryButton("Skip tenant", next, style = ButtonStyle.Alt)
-                    }
+                    val onward = if (at + 1 < chosen.size) "Next tenant" else "Finish"
+                    waiting.forEach { PrimaryButton("Open ${it.title}", { openIn(it) }, icon = Lucide.MessageSquare) }
+                    if (waiting.isEmpty()) PrimaryButton(onward, next, icon = Lucide.ArrowRight)
+                    done.forEach { PrimaryButton("Open ${it.title} again", { openIn(it) }, style = ButtonStyle.Alt) }
+                    if (waiting.isNotEmpty()) PrimaryButton(if (done.isEmpty()) "Skip tenant" else onward, next, style = ButtonStyle.Alt)
                 },
             ) {
                 ScreenTitle("Message preview")
@@ -244,8 +244,7 @@ fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTe
                         }
                         Text("${rwf(t.balance.coerceAtLeast(0))} RWF", style = MaterialTheme.typography.titleSmall)
                     }
-                    val now = if (via == Channel.Sms) 1 else 0
-                    Segmented(listOf("WhatsApp", "SMS"), now, { if (it != now) switch(t) })
+                    Segmented(Channel.entries.map { it.title }, via.ordinal, { switch(t, Channel.entries[it]) })
                     Text(
                         message,
                         Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dh.Canvas).padding(16.dp),
@@ -253,8 +252,9 @@ fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTe
                     )
                 }
                 Note(
-                    if (Reminder.internationalNumber(t.phone) == null) "No phone number is saved for ${t.name}. You'll choose who to send it to in ${via.label}."
-                    else "${via.label} opens with this message ready. You press send.",
+                    if (Reminder.internationalNumber(t.phone) == null) "No phone number is saved for ${t.name}. You'll choose who to send it to."
+                    else if (via == Channel.Both) "Open one, press send, then come back here for the other."
+                    else "${via.title} opens with this message ready. You press send.",
                 )
             }
         }
@@ -270,7 +270,7 @@ fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTe
                         Icon(Lucide.Check, null, tint = Dh.Good, modifier = Modifier.size(20.dp))
                     }
                     Text("Reminders done", style = MaterialTheme.typography.headlineLarge)
-                    Text("${opened.size} of ${chosen.size} opened", style = MaterialTheme.typography.bodyMedium)
+                    Text("${opened.distinctBy { it.first }.size} of ${chosen.size} opened", style = MaterialTheme.typography.bodyMedium)
                 }
             }
             Note("Opened means the message was ready to send. Check WhatsApp or SMS to see what was sent.")
@@ -324,7 +324,7 @@ private fun ChooseStep(
                 Column(Modifier.weight(1f)) {
                     Text(t.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     Text(
-                        "${t.room} · ${channel(t).label}" + if (sort == TenantSort.DueDate) " · due ${ordinal(t.dueDay)}" else "",
+                        "${t.room} · ${channel(t).title}" + if (sort == TenantSort.DueDate) " · due ${ordinal(t.dueDay)}" else "",
                         style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
                     )
                 }

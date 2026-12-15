@@ -76,7 +76,7 @@ object TenantList {
         val (good, bad) = row.getValue(Column.Phone).split(Regex("\\s{2,}|[/,;]"))
             .map { p -> p.filter { it.isDigit() || it == '+' } }.filter { it.isNotEmpty() }.distinct()
             .partition { Reminder.internationalNumber(it) != null }
-        if (good.isEmpty() && bad.isNotEmpty()) checks += "Phone number has ${bad[0].count(Char::isDigit)} digits"
+        if (good.isEmpty() && bad.isNotEmpty()) checks += bad[0].count(Char::isDigit).let { if (it == 10) "Phone number starts with ${bad[0].take(3)}" else "Phone number has $it digits" }
         else if (bad.isNotEmpty()) checks += "Second phone number looks wrong"
 
         val nothingToCharge = room.isNotEmpty() && cell(Column.Amount).isEmpty() && good.isEmpty() && bad.isEmpty() && dueText.isEmpty()

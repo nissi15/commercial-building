@@ -34,13 +34,23 @@ class BuildingFlowTest : WholeApp() {
         app.waitForIdle()
     }
 
+    /** Types a room under the open Rooms line, instead of choosing a vacant one. */
+    private fun typeRoom(code: String) {
+        type("New room", code); tap("Add room ${code.uppercase()}", scroll = true)
+    }
+
     @Test fun addEditAndArchiveATenant() {
         tapIcon("Tenants"); tapIcon("New tenant"); see("Business and contact"); shot("20-new-tenant")
         tap("Add tenant"); see("Enter the tenant's name")
-        type("Business", "Hill Cafe"); tap("D12", scroll = true); type("Monthly rent", "120000"); type("Due day", "5")
+        type("Business", "Hill Cafe"); tap("Add tenant"); see("Choose the room")
+        // A4 is the same room as A04, and it is rented.
+        tap("Rooms", scroll = true); typeRoom("a4"); see("Room A04 is already rented by Bora Books"); shot("41-rooms-open")
+        tap("D12", scroll = true)
+        type("Monthly rent", "120000"); type("Due day", "5")
         tap("Add tenant"); see("Rent by month"); see("Room D12"); see("120,000")
         tapIcon("Tenant details"); see("Edit tenant"); shot("21-details")
-        tap("Edit tenant"); type("Phone", "123"); tap("Save changes"); see("Check the phone number, or leave it empty")
+        tap("Edit tenant"); type("Phone", "0751"); see("Start with 072, 073, 078 or 079. For another country, start with +")
+        type("Phone", "078 12"); see("5 of 10 digits"); tap("Save changes"); see("Check the phone number, or leave it empty")
         type("Phone", "0780000009"); tap("Save changes"); see("0780000009")
         tap("Change rent"); type("New rent", "90000"); see("90,000 RWF"); tap("Save change"); see("Enter a reason")
         type("Reason", "Agreed"); shot("22-change-rent"); tap("Save change")
@@ -62,6 +72,20 @@ class BuildingFlowTest : WholeApp() {
         tap("To renew"); see("Nothing to renew")
     }
 
+    @Test fun endAnAgreementAndUndoIt() {
+        tapIcon("Tenants"); tap("Kivu Studio", scroll = true); tap("View agreement", scroll = true)
+        tap("End agreement"); see("Was ending"); tap("End agreement"); see("End the agreement with Kivu Studio on 19 Jan 2027?"); shot("37-confirm-end")
+        tap("Yes, end it"); see("Agreement ended"); see("Ends today"); see("Vacant from 20 Jan 2027"); see("150,000 RWF"); shot("38-ended")
+        tap("Done"); see("Undo ending"); see("Ends today"); shot("39-ending-agreement")
+        tap("Undo ending"); see("Active"); see("End agreement")
+    }
+
+    @Test fun remindInBothApps() {
+        tapIcon("Tenants"); tap("Kivu Studio", scroll = true); tap("Remind", scroll = true)
+        tap("Preview messages"); tap("Both"); see("Open WhatsApp"); see("Open SMS"); shot("40-both")
+        tap("Open SMS"); see("Open SMS again"); see("Open WhatsApp"); tap("Finish"); see("1 of 1 opened")
+    }
+
     @Test fun importFromWordThenCloseAMonth() {
         tapIcon("More"); tap("Import tenants", scroll = true); see("Your payment list"); shot("30-import")
         // Rent from last month, so there is a finished month to close.
@@ -71,12 +95,11 @@ class BuildingFlowTest : WholeApp() {
         val asked = shadowOf(app.activity).nextStartedActivityForResult
         app.runOnUiThread { shadowOf(app.activity).receiveResult(asked.intent, Activity.RESULT_OK, Intent().setData(Uri.fromFile(wordFile()))) }
         see("Check the list"); see("1 of 3 ready"); shot("31-review")
-        tap("Import 1 tenant"); see("Check or leave out the 2 marked rows first")
-        tap("Garden Print"); see("Amount says \"500,00frw\""); shot("32-row")
-        tap("This is correct"); see("Enter the room")
-        type("Rooms", "a1"); tap("This is correct"); see("Enter the monthly rent")
-        type("Monthly rent", "500000"); tap("This is correct"); see("Room A1 is also on row 1")
-        type("Rooms", "a2"); type("Already owed", "20000"); tap("This is correct"); see("2 of 3 ready")
+        tap("Check 2 rows first"); see("Amount says \"500,00frw\""); shot("32-row")
+        tap("This is correct"); see("Choose the room")
+        tap("Rooms", scroll = true); see("A7"); typeRoom("a01"); see("Room A1 is also on row 1")
+        typeRoom("a2"); tap("This is correct"); see("Enter the monthly rent")
+        type("Monthly rent", "500000"); type("Already owed", "20000"); tap("This is correct"); see("2 of 3 ready")
         tap("Market Office"); tap("Leave out"); see("All checked")
         tap("Import 2 tenants"); see("750,000 RWF"); see("20,000 RWF"); shot("33-confirm")
         tap("Yes, import 2 tenants"); see("2 tenants · 2 rooms vacant"); see("1,020,000"); shot("34-tenants")

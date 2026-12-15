@@ -119,6 +119,31 @@ class BuildingRulesTest {
         refused("This tenant still owes 150,000 RWF") { archiveTenant(kivu) }
     }
 
+    @Test fun endingCanBeUndone() {
+        act { seedIfEmpty() }
+        val kivu = id("Kivu Studio")
+        val end = books().agreement(kivu)!!.end
+        act { endAgreement(kivu, today) }
+        assertEquals(0L, books().statement(kivu)!!.line(feb)?.charged ?: 0L)
+        act { undoEnding(kivu) }
+        assertEquals(end, books().agreement(kivu)!!.lastDay)
+        assertEquals(350_000L, books().statement(kivu)!!.line(feb)!!.charged)
+        // Once the room is promised to someone else, the old agreement can't come back.
+        act { endAgreement(kivu, today); addTenant(draft("Next", "A12", start = feb.atDay(1))) }
+        assertEquals("Kivu Studio", books().roomRows.first { it.code == "A12" }.tenant!!.name)
+        refused("Room A12 is already rented by Next") { undoEnding(kivu) }
+    }
+
+    @Test fun oneRoomWrittenTwoWays() {
+        act { seedIfEmpty() }
+        refused("Room A04 is already rented by Bora Books") { addTenant(draft("Other", "a4")) }
+        refused("Room D10 already exists") { addRoom("d010") }
+        act { addTenant(draft("New Shop", "E01, e 1")); addRoom("E2") }
+        assertEquals("E01", books().tenants.first { it.name == "New Shop" }.room)
+        assertTrue("D12" !in books().rentedFrom(today) && books().rentedFrom(today)["A04"] == "Bora Books")
+        assertEquals(50, books().rooms.size)
+    }
+
     @Test fun rooms() {
         act { seedIfEmpty(); addRoom(" e5 (P)") }
         assertTrue("E5(p)" in books().vacant)

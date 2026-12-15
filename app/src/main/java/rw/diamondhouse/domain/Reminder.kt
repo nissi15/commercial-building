@@ -47,14 +47,13 @@ object Reminder {
      * both give "250788123456". Null when there is no usable number.
      */
     fun internationalNumber(phone: String): String? {
+        if (phone.isBlank() || Phone.check(phone) != null) return null
         val digits = phone.filter { it.isDigit() }
         return when {
-            phone.trim().startsWith("+") && digits.length in 8..15 -> digits
-            digits.startsWith("00") && digits.length in 10..17 -> digits.drop(2)
-            digits.length == 10 && digits.startsWith("0") -> "250" + digits.drop(1)
-            digits.length == 9 && digits.startsWith("7") -> "250$digits"
-            digits.length == 12 && digits.startsWith("250") -> digits
-            else -> null
+            phone.trim().startsWith("+") -> digits
+            digits.startsWith("00") -> digits.drop(2)
+            digits.startsWith("250") -> digits
+            else -> "250" + digits.removePrefix("0")
         }
     }
 }
