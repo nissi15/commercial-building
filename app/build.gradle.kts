@@ -30,6 +30,8 @@ android {
     }
     kotlinOptions { jvmTarget = "17" }
     buildFeatures { compose = true }
+    // Screen tests run on the laptop with Robolectric, so they need no emulator.
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 // Database schemas are kept in the repo so later versions can be migrated and checked.
@@ -49,5 +51,9 @@ dependencies {
     implementation(libs.androidx.room.ktx)
     ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
 }

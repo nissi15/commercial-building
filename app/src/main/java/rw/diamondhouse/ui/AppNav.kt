@@ -2,7 +2,7 @@ package rw.diamondhouse.ui
 
 import rw.diamondhouse.ui.icons.Doodles
 import rw.diamondhouse.ui.icons.Lucide
-import android.net.Uri
+import android.os.Bundle
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
@@ -34,26 +34,44 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.navigation.NamedNavArgument
+import androidx.navigation.NavType
+import androidx.navigation.navArgument
 import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.components.pressable
 import rw.diamondhouse.ui.screens.ComingSoonScreen
 import rw.diamondhouse.ui.screens.HomeScreen
 import rw.diamondhouse.ui.screens.MoneyScreen
 import rw.diamondhouse.ui.screens.MoreScreen
 import rw.diamondhouse.ui.screens.TenantsScreen
+import rw.diamondhouse.ui.screens.DueScreen
+import rw.diamondhouse.ui.screens.PayScreen
+import rw.diamondhouse.ui.screens.PickTenantScreen
+import rw.diamondhouse.ui.screens.ReceiptScreen
+import rw.diamondhouse.ui.screens.ReceiptsScreen
+import rw.diamondhouse.ui.screens.RemindersScreen
+import rw.diamondhouse.ui.screens.ReverseScreen
+import rw.diamondhouse.ui.screens.SavedScreen
+import rw.diamondhouse.ui.screens.StatementScreen
+import rw.diamondhouse.ui.screens.StatusScreen
+import rw.diamondhouse.ui.screens.TenantScreen
 import rw.diamondhouse.ui.theme.Dh
+import java.time.YearMonth
 
 private data class Tab(val route: String, val icon: ImageVector, val label: String)
 
 private val tabs = listOf(
-    Tab("home", Lucide.House, "Home"),
-    Tab("tenants", Lucide.Users, "Tenants"),
-    Tab("money", Lucide.ChartNoAxesColumn, "Money"),
-    Tab("more", Lucide.Settings, "More"),
+    Tab(Routes.HOME, Lucide.House, "Home"),
+    Tab(Routes.TENANTS, Lucide.Users, "Tenants"),
+    Tab(Routes.MONEY, Lucide.ChartNoAxesColumn, "Money"),
+    Tab(Routes.MORE, Lucide.Settings, "More"),
 )
+
+private fun number(name: String) = navArgument(name) { type = NavType.LongType; defaultValue = -1L }
 
 @Composable
 fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Factory)) {
@@ -61,7 +79,8 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val current = entry?.destination?.route
-    val open: (String) -> Unit = { title -> nav.navigate("screen/" + Uri.encode(title)) }
+    val open: (String) -> Unit = { route -> nav.navigate(route) }
+    val back: () -> Unit = { nav.popBackStack() }
 
     Box(Modifier.fillMaxSize().background(Dh.Canvas)) {
         NavHost(
@@ -69,13 +88,47 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             enterTransition = { fadeIn(tween(160)) }, exitTransition = { fadeOut(tween(120)) },
             popEnterTransition = { fadeIn(tween(160)) }, popExitTransition = { fadeOut(tween(120)) },
         ) {
-            composable("home") { books?.let { HomeScreen(it, open) } }
-            composable("tenants") { books?.let { TenantsScreen(it, open) } }
-            composable("money") { books?.let { MoneyScreen(it, open) } }
-            composable("more") { books?.let { MoreScreen(it, open) } }
-            composable("screen/{title}") { e ->
-                ComingSoonScreen(e.arguments?.getString("title").orEmpty()) { nav.popBackStack() }
+            fun page(route: String, vararg args: NamedNavArgument, content: @Composable (Books, Bundle) -> Unit) {
+                composable(route, args.toList()) { e -> books?.let { content(it, e.arguments ?: Bundle.EMPTY) } }
             }
+            page(Routes.HOME) { b, _ -> HomeScreen(b, open) }
+            page(Routes.TENANTS) { b, _ -> TenantsScreen(b, open) }
+            page(Routes.MONEY) { b, _ -> MoneyScreen(b, open) }
+            page(Routes.MORE) { b, _ -> MoreScreen(b, open) }
+
+            page(Routes.PICK) { b, _ -> PickTenantScreen(b, back, open) }
+            page(Routes.PAY, number("id")) { b, a ->
+                PayScreen(b, a.getLong("id"), back) { draft, onError ->
+                    vm.record(draft, onError) { id ->
+                        // The form leaves the stack, so Back cannot save the same payment again.
+                        nav.navigate(Routes.saved(id)) { popUpTo(Routes.PAY) { inclusive = true } }
+                    }
+                }
+            }
+            page(Routes.SAVED, number("id")) { b, a ->
+                // Back to where recording started, skipping Choose tenant.
+                SavedScreen(b, a.getLong("id"), { if (!nav.popBackStack(Routes.PICK, inclusive = true)) nav.popBackStack() }, open)
+            }
+            page(Routes.RECEIPT, number("id")) { b, a -> ReceiptScreen(b, a.getLong("id"), back, open) }
+            page(Routes.REVERSE, number("id")) { b, a ->
+                val id = a.getLong("id")
+                ReverseScreen(b, id, back) { reason, onError -> vm.reverse(id, reason, onError) { nav.popBackStack() } }
+            }
+            page(Routes.TENANT, number("id")) { b, a -> TenantScreen(b, a.getLong("id"), back, open) }
+            page(Routes.STATEMENT, number("id")) { b, a -> StatementScreen(b, a.getLong("id"), back, open) }
+            page(Routes.DUE) { b, _ -> DueScreen(b, back, open) }
+            page(Routes.STATUS) { b, _ -> StatusScreen(b, back, open) }
+            page(Routes.RECEIPTS, number("tenant"), navArgument("month") { defaultValue = "" }) { b, a ->
+                val month = a.getString("month")?.takeIf { it.isNotEmpty() }?.let(YearMonth::parse)
+                ReceiptsScreen(b, a.getLong("tenant").takeIf { it > 0 }, month, back, open)
+            }
+            page(Routes.REMINDERS, number("tenant")) { b, a ->
+                RemindersScreen(
+                    b, a.getLong("tenant").takeIf { it > 0 },
+                    vm.settings.reminderTemplate, { vm.settings.reminderTemplate = it }, back,
+                )
+            }
+            page(Routes.SOON, navArgument("title") { defaultValue = "" }) { _, a -> ComingSoonScreen(a.getString("title").orEmpty(), back) }
         }
         if (current == "home") {
             Image(
@@ -85,8 +138,10 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                     .padding(start = 8.dp, bottom = 12.dp).size(56.dp).zIndex(0.5f),
             )
         }
-        if (tabs.any { it.route == current }) {
-            FloatingNav(current) { route ->
+        // A tenant's page keeps the bar with Tenants lit, as in the design.
+        val tab = if (current == Routes.TENANT) Routes.TENANTS else current
+        if (tabs.any { it.route == tab }) {
+            FloatingNav(tab) { route ->
                 // Home is the base of the stack. Other tabs sit one level above it,
                 // so Back from any tab returns Home, and Back from Home leaves the app.
                 if (route == "home") nav.popBackStack("home", inclusive = false)
@@ -122,7 +177,7 @@ private fun androidx.compose.foundation.layout.BoxScope.FloatingNav(current: Str
                 Modifier.size(50.dp).clip(CircleShape)
                     .background(if (on) Dh.Circle else Color.Transparent)
                     .semantics { selected = on; role = Role.Tab }
-                    .pressable { if (!on) go(tab.route) },
+                    .pressable { go(tab.route) },
                 contentAlignment = Alignment.Center,
             ) { Icon(tab.icon, tab.label, tint = Dh.Primary, modifier = Modifier.size(22.dp)) }
         }

@@ -101,12 +101,17 @@ data class Statement(
     val charged: Long,
     /** Payments received up to the end of [asOf], reversals excluded. */
     val paid: Long,
+    /** Every month of the agreement, with what had been paid towards it by the end of [asOf]. */
     val months: List<MonthLine>,
+    /** Part of [openingDebt] not yet paid. */
+    val openingOwing: Long,
 ) {
-    /** Positive means the tenant owes money; negative means they are in credit. */
+    /** What is owed less what was paid ahead. Negative means the tenant is in credit overall. */
     val balance: Long get() = openingDebt - openingCredit + charged - paid
-    val due: Long get() = balance.coerceAtLeast(0)
-    val credit: Long get() = (-balance).coerceAtLeast(0)
+    /** Rent owed up to [asOf]. Money the manager put towards a later month does not reduce it. */
+    val due: Long get() = openingOwing + months.filter { it.month <= asOf }.sumOf { it.owing }
+    /** Money paid ahead: put towards later months, or not needed yet. */
+    val credit: Long get() = due - balance
     fun line(month: YearMonth): MonthLine? = months.firstOrNull { it.month == month }
 }
 
@@ -171,21 +176,23 @@ object Ledger {
     }
 
     fun statement(lease: Lease, changes: List<RentChange>, payments: List<Payment>, asOf: YearMonth): Statement {
-        val allocations = allocate(lease, changes, payments)
+        val known = payments.filter {
+            it.tenantId == lease.tenantId && !it.reversed && YearMonth.from(it.receivedOn) <= asOf
+        }
+        val allocations = allocate(lease, changes, known)
         val lines = monthsOf(lease).map { m ->
             MonthLine(m, charge(lease, changes, m), allocations.filter { it.month == m }.sumOf { it.amount })
         }
-        val paid = payments.filter {
-            it.tenantId == lease.tenantId && !it.reversed && YearMonth.from(it.receivedOn) <= asOf
-        }.sumOf { it.amount }
         return Statement(
             tenantId = lease.tenantId,
             asOf = asOf,
             openingDebt = lease.openingDebt,
             openingCredit = lease.openingCredit,
             charged = lines.filter { it.month <= asOf }.sumOf { it.charged },
-            paid = paid,
+            paid = known.sumOf { it.amount },
             months = lines,
+            openingOwing = (lease.openingDebt - lease.openingCredit).coerceAtLeast(0) -
+                allocations.filter { it.month == null }.sumOf { it.amount },
         )
     }
 

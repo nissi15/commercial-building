@@ -67,7 +67,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) 
     }
 }
 
-/** Stand-in for screens that arrive in step 3. Shows the name so navigation can be checked. */
+/** Stand-in for screens that are not built yet. Shows the name so navigation can be checked. */
 @Composable
 fun ComingSoonScreen(title: String, back: () -> Unit) {
     Column(
@@ -78,7 +78,7 @@ fun ComingSoonScreen(title: String, back: () -> Unit) {
         CircleButton(Lucide.ArrowLeft, "Back", back)
         ScreenTitle(title, "Coming in a later step")
         DhCard {
-            Text("This screen is in the design PDF and will be built after the data layer.", style = MaterialTheme.typography.bodyMedium)
+            Text("This screen is in the design and will be built in a later batch.", style = MaterialTheme.typography.bodyMedium)
         }
     }
 }

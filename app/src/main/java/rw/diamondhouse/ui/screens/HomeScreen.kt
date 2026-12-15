@@ -32,12 +32,12 @@ import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import rw.diamondhouse.domain.Books
+import rw.diamondhouse.ui.Routes
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.DhCard
 import rw.diamondhouse.ui.components.Money
 import rw.diamondhouse.ui.components.PrimaryButton
 import rw.diamondhouse.ui.components.Tag
-import rw.diamondhouse.ui.components.TagTone
 import rw.diamondhouse.ui.components.pressable
 import rw.diamondhouse.ui.theme.Dh
 
@@ -47,31 +47,31 @@ fun HomeScreen(books: Books, open: (String) -> Unit) {
     TabPage {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Diamond House", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            CircleButton(Lucide.UserRound, "Manager account", { open("Account") })
+            CircleButton(Lucide.UserRound, "Manager account", { open(Routes.soon("Account")) })
         }
 
         DhCard(padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp), spacing = 0.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).pressable { open("Statement period") }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).pressable { open(Routes.soon("Statement period")) }, verticalAlignment = Alignment.CenterVertically) {
                     Text(month.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp))
                     Icon(Lucide.ChevronDown, null, modifier = Modifier.size(18.dp))
                 }
-                Tag("Synced", TagTone.Good, Lucide.Check)
+                Tag("On this phone", icon = Lucide.Smartphone)
             }
             Spacer(Modifier.height(22.dp))
             Money(month.received)
             Spacer(Modifier.height(6.dp))
             Text("Rent collected", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(22.dp))
-            PrimaryButton("Record payment", { open("Choose tenant") }, icon = Lucide.Plus, height = 50.dp)
+            PrimaryButton("Record payment", { open(Routes.PICK) }, icon = Lucide.Plus, height = 50.dp)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Stat(Lucide.DoorClosed, books.vacant.size.toString(), "Vacant rooms", Modifier.weight(1f)) { open("Rooms") }
-            Stat(Lucide.Wrench, books.openRepairs.toString(), "Open repairs", Modifier.weight(1f)) { open("Maintenance") }
+            Stat(Lucide.DoorClosed, books.vacant.size.toString(), "Vacant rooms", Modifier.weight(1f)) { open(Routes.soon("Rooms")) }
+            Stat(Lucide.Wrench, books.openRepairs.toString(), "Open repairs", Modifier.weight(1f)) { open(Routes.soon("Maintenance")) }
         }
 
-        DhCard(onClick = { open("Rent status") }) {
+        DhCard(onClick = { open(Routes.STATUS) }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Rent status", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
                 Text("${books.paidCount} of ${books.tenants.size}", style = MaterialTheme.typography.bodyMedium)
@@ -81,15 +81,15 @@ fun HomeScreen(books: Books, open: (String) -> Unit) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            ChartCard(Lucide.Clock, "Payments due", books.outstanding, Modifier.weight(1f), { open("Payments due") }) {
+            ChartCard(Lucide.Clock, "Payments due", books.outstanding, Modifier.weight(1f), { open(Routes.DUE) }) {
                 AreaLine(books.dueTrend)
             }
-            ChartCard(Lucide.ChartNoAxesColumn, "Expenses", month.expenses, Modifier.weight(1f), { open("Expenses") }) {
+            ChartCard(Lucide.ChartNoAxesColumn, "Expenses", month.expenses, Modifier.weight(1f), { open(Routes.soon("Expenses")) }) {
                 Bars(books.expensesIn(month.month).map { it.amount })
             }
         }
 
-        DhCard(onClick = { open("Reminders") }, padding = PaddingValues(horizontal = 17.dp, vertical = 15.dp)) {
+        DhCard(onClick = { open(Routes.reminders()) }, padding = PaddingValues(horizontal = 17.dp, vertical = 15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Lucide.Bell, null, modifier = Modifier.size(21.dp))
                 Text("Reminders", style = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp), modifier = Modifier.weight(1f).padding(start = 10.dp))
@@ -141,7 +141,7 @@ fun Gauge(filled: Int, total: Int, perRow: Int = 15) {
 }
 
 @Composable
-private fun AreaLine(values: List<Long>) {
+fun AreaLine(values: List<Long>) {
     if (values.size < 2) return
     Canvas(Modifier.fillMaxWidth().height(52.dp)) {
         val max = values.max().coerceAtLeast(1).toFloat()

@@ -5,6 +5,8 @@ import org.junit.Test
 import rw.diamondhouse.data.Seed
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.domain.Records
+import rw.diamondhouse.domain.Reminder
+import rw.diamondhouse.domain.RentStatus
 import java.time.LocalDate
 import java.time.YearMonth
 
@@ -73,5 +75,48 @@ class BooksTest {
         assertEquals(0, empty.current.percent)
         assertEquals(0, empty.outstanding)
         assertEquals(listOf(0L), empty.dueTrend.distinct())
+    }
+
+    private val jan = YearMonth.of(2027, 1)
+    private val today = Seed.today!!
+
+    @Test fun previewShowsWhereThePaymentGoes() {
+        val part = books.preview(1, 100_000, today, null)!!
+        assertEquals(listOf(150_000L, 50_000L, 0L), listOf(part.dueBefore, part.dueAfter, part.creditAfter))
+        val over = books.preview(1, 500_000, today, null)!!
+        assertEquals(0, over.dueAfter)
+        assertEquals(350_000, over.creditAfter)
+        assertEquals(listOf("January 2027" to 150_000L, "February 2027" to 350_000L), over.parts.map { it.label to it.amount })
+        val ahead = books.preview(1, 100_000, today, jan.plusMonths(1))!!
+        assertEquals(150_000, ahead.dueAfter)
+        assertEquals(100_000, ahead.creditAfter)
+    }
+
+    @Test fun receiptSaysWhichMonthItPaid() {
+        assertEquals(listOf("January 2027"), books.paidTowards(45).map { it.label })
+        // Nova Print's 29 November payment settled December.
+        assertEquals(listOf("December 2026"), books.paidTowards(12002).map { it.label })
+        assertEquals(350_000, books.dueAfterReversal(45))
+    }
+
+    @Test fun rentForAMonth() {
+        val rows = books.rentFor(jan)
+        assertEquals(2_100_000, rows.sumOf { it.balance })
+        assertEquals(1, rows.count { it.status == RentStatus.Partial })
+        assertEquals(8, rows.count { it.status == RentStatus.Unpaid })
+        assertEquals(0, books.rentFor(YearMonth.of(2026, 12)).sumOf { it.balance })
+        assertEquals(listOf(jan, jan.plusMonths(1)), books.applyChoices(1))
+    }
+
+    @Test fun reminderWordingAndNumbers() {
+        val kivu = books.tenant(1)!!
+        assertEquals(
+            "Hello Kivu Studio, your rent balance for room A12 is 150,000 RWF. Thank you, Diamond House.",
+            Reminder.fill(Reminder.DEFAULT_TEMPLATE, kivu),
+        )
+        for (n in listOf("0788 123 456", "+250 788 123 456", "788123456", "250788123456", "00250788123456"))
+            assertEquals("250788123456", Reminder.internationalNumber(n))
+        assertEquals(null, Reminder.internationalNumber(""))
+        assertEquals(null, Reminder.internationalNumber("12345"))
     }
 }

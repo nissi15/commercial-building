@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.sp
 import androidx.compose.ui.zIndex
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.domain.MonthSummary
-import java.time.format.DateTimeFormatter
+import rw.diamondhouse.ui.Routes
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.DhCard
 import rw.diamondhouse.ui.components.ListCard
@@ -64,7 +64,7 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp).zIndex(1f), verticalAlignment = Alignment.Top) {
             Text("Money", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f).padding(top = 4.dp))
             Image(Doodles.Cloud, null, Modifier.padding(end = 6.dp).size(80.dp, 56.dp).offset(y = 4.dp))
-            CircleButton(Lucide.ReceiptText, "All receipts", { open("All receipts") })
+            CircleButton(Lucide.ReceiptText, "All receipts", { open(Routes.receipts()) })
         }
 
         MonthPicker(months.map { it.short + " " + it.month.year }, months.indexOf(month), { picked = it })
@@ -72,31 +72,24 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
         CollectionChart(months, months.indexOf(month)) { picked = it }
 
         Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiniStat(Lucide.Clock, "Outstanding", rwfShort(month.outstanding), Modifier.weight(1f)) { open("Payments due") }
-            MiniStat(Lucide.Wallet, "Expenses", rwfShort(month.expenses), Modifier.weight(1f)) { open("Expenses") }
-            MiniStat(Lucide.ReceiptText, "Payments", month.payments.toString(), Modifier.weight(1f)) { open("Payment history") }
+            MiniStat(Lucide.Clock, "Outstanding", rwfShort(month.outstanding), Modifier.weight(1f)) { open(Routes.DUE) }
+            MiniStat(Lucide.Wallet, "Expenses", rwfShort(month.expenses), Modifier.weight(1f)) { open(Routes.soon("Expenses")) }
+            MiniStat(Lucide.ReceiptText, "Payments", month.payments.toString(), Modifier.weight(1f)) { open(Routes.receipts(month = month.month)) }
         }
 
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Recent payments", style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
-            Text("View all", style = MaterialTheme.typography.labelMedium, modifier = Modifier.pressable { open("Payment history") })
+            Text("View all", style = MaterialTheme.typography.labelMedium, modifier = Modifier.pressable { open(Routes.receipts(month = month.month)) })
         }
         if (month.closed) {
             ListCard(listOf(month)) { m ->
                 ListRow(
                     "${m.label} is closed", "${m.payments} payments · ${rwf(m.received)} RWF",
-                    Lucide.CalendarCheck, onClick = { open("Closed statement") }, chevron = true,
+                    Lucide.CalendarCheck, onClick = { open(Routes.soon("Closed statement")) }, chevron = true,
                 )
             }
         } else {
-            ListCard(books.paymentsIn(month.month).take(3)) { p ->
-                ListRow(p.tenant, "${p.receivedOn.format(dayMonthYear)} · ${p.method}", Lucide.ArrowDownLeft, onClick = { open("Receipt") }) {
-                    Column(horizontalAlignment = Alignment.End) {
-                        Text(rwf(p.amount), style = MaterialTheme.typography.titleSmall)
-                        Text(p.receiptNo, style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-            }
+            ListCard(books.paymentsIn(month.month).take(3), empty = "No payments yet") { p -> PaymentLine(p) { open(Routes.receipt(p.id)) } }
         }
     }
 }
@@ -185,5 +178,3 @@ private fun MiniStat(
         Text(label, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp))
     }
 }
-
-private val dayMonthYear: DateTimeFormatter = DateTimeFormatter.ofPattern("d MMM yyyy", java.util.Locale.UK)

@@ -80,7 +80,9 @@ class LedgerTest {
         val s = Ledger.statement(kivu, emptyList(), pays, jan)
         assertEquals(100_000, s.line(feb)!!.covered)
         assertEquals(150_000, s.line(jan)!!.owing)
-        assertEquals(50_000, s.balance) // the money is still the tenant's: the balance counts it
+        assertEquals(150_000, s.due) // January is still owed in full
+        assertEquals(100_000, s.credit) // and February's money shows as paid ahead
+        assertEquals(50_000, s.balance)
     }
 
     @Test fun waivedMonthChargesNothingAndThePaymentMovesOn() {

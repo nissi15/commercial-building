@@ -1,0 +1,121 @@
+package rw.diamondhouse
+
+import android.content.Intent
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.hasClickAction
+import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithContentDescription
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Rule
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/**
+ * Uses the whole app, database included, the way the manager does. Runs on the laptop, no emulator.
+ * Pictures of each screen go to app/build/screens.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h914dp-xhdpi")
+class PaymentFlowTest {
+    @get:Rule val app = createAndroidComposeRule<MainActivity>()
+
+    private fun waitFor(m: SemanticsMatcher) = app.waitUntil(30_000) { app.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }
+    private fun see(text: String) { waitFor(hasText(text)); app.onAllNodesWithText(text)[0].assertExists() }
+    private fun tap(text: String, scroll: Boolean = false) {
+        val m = hasText(text) and hasClickAction()
+        waitFor(m)
+        val node = app.onAllNodes(m)[0]
+        if (scroll) node.performScrollTo()
+        node.performClick()
+        app.waitForIdle()
+    }
+    private fun tapIcon(name: String) {
+        waitFor(hasContentDescription(name))
+        app.onAllNodes(hasContentDescription(name))[0].performClick()
+        app.waitForIdle()
+    }
+    private fun shot(name: String) {
+        app.waitForIdle()
+        val file = File("build/screens/$name.png").apply { parentFile!!.mkdirs() }
+        app.runOnUiThread {
+            val view = app.activity.window.decorView
+            val picture = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+            view.draw(Canvas(picture))
+            file.outputStream().use { picture.compress(Bitmap.CompressFormat.PNG, 100, it) }
+        }
+    }
+
+    @Test fun recordAPaymentThenReverseIt() {
+        see("8,400,000"); shot("01-home")
+        tap("Record payment"); see("Choose tenant"); shot("02-choose")
+        tap("Kivu Studio", scroll = true); see("Amount received")
+        app.onNodeWithContentDescription("Amount received").performTextClearance()
+        tap("Save payment"); see("Enter the amount received")
+        app.onNodeWithContentDescription("Amount received").performTextInput("100000")
+        see("50,000 RWF"); shot("03-record")
+
+        tap("Save payment"); see("Payment saved"); see("DH-12046"); see("50,000 RWF"); shot("04-saved")
+        tap("View receipt"); see("January 2027"); shot("05-receipt")
+        tap("Reverse payment"); see("After reversal"); shot("06-reverse")
+        tap("Confirm reversal"); see("Reversed"); see("150,000 RWF"); shot("07-reversed")
+        app.onNodeWithText("Reverse payment").assertDoesNotExist()
+
+        // Back through the receipt and Done lands on Home, with the total as it was.
+        tapIcon("Back"); tap("Done"); see("8,400,000")
+    }
+
+    @Test fun homeTotalGoesUpWhenAPaymentIsSaved() {
+        tapIcon("Tenants"); tap("Kivu Studio", scroll = true); see("Rent by month"); shot("08-tenant")
+        app.onAllNodes(hasText("Record payment") and hasClickAction())[0].performClick()
+        see("Amount received") // starts at the 150,000 owed
+        tap("Save payment"); see("Payment saved"); tap("Done")
+        see("Rent by month")
+        tapIcon("Home"); see("8,550,000"); see("37 of 45")
+    }
+
+    @Test fun listsFilterByMonth() {
+        see("8,400,000"); tap("Payments due", scroll = true); see("2,100,000"); shot("09-due")
+        tap("Dec 2026"); see("Nobody owes rent"); tapIcon("Back")
+        tap("Rent status", scroll = true); see("36 of 45 paid"); shot("10-status")
+        tap("Dec 2026"); see("45 of 45 paid"); tap("Jan 2027"); tap("Partial"); see("1 tenant"); tapIcon("Back")
+        tapIcon("Money"); tapIcon("All receipts"); see("Show more"); shot("11-receipts")
+        tap("Nov 2026"); see("46 receipts"); see("10,750,000")
+        tapIcon("Back"); tapIcon("More"); see("Building")
+    }
+
+    @Test fun reminderOpensTheSmsAppWithTheMessage() {
+        tapIcon("Tenants"); tap("Nova Print", scroll = true); tap("Remind"); see("1 private message"); shot("12-message")
+        tap("Preview messages"); see("1 of 1"); shot("13-preview")
+        tap("Open SMS")
+        val sent: Intent = shadowOf(app.activity).nextStartedActivity
+        assertEquals(Intent.ACTION_SENDTO, sent.action)
+        assertTrue(sent.getStringExtra("sms_body")!!.startsWith("Hello Nova Print, your rent balance for room B04 is 250,000 RWF."))
+        tap("Finish"); see("1 of 1 opened"); tap("Done"); see("Rent by month")
+    }
+
+    @Test fun reminderListNeedsATenant() {
+        see("8,400,000"); tap("Reminders", scroll = true); see("0 selected")
+        tap("Prepare messages"); see("Choose at least one tenant")
+        tap("Select all"); see("9 selected"); see("2,100,000 RWF"); shot("14-reminders")
+        tap("Prepare messages"); see("9 private messages")
+        app.onNodeWithText("Preview messages").assertIsDisplayed()
+    }
+}

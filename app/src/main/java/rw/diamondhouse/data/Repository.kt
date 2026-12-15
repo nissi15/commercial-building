@@ -12,11 +12,13 @@ import rw.diamondhouse.data.db.PayMethod
 import rw.diamondhouse.data.db.PaymentEntity
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.domain.Records
+import rw.diamondhouse.domain.label
 import java.time.LocalDate
 import java.time.YearMonth
+import java.util.Locale
 
-/** Thrown when an entry would change a month that has been closed. */
-class ClosedMonthException(month: YearMonth) : IllegalStateException("$month is closed")
+/** An entry the app refuses to save. The message is shown to the manager. */
+class EntryRefused(message: String) : IllegalStateException(message)
 
 class Repository(private val db: DhDatabase) {
     private val dao = db.dao()
@@ -56,14 +58,15 @@ class Repository(private val db: DhDatabase) {
         tenantId: Long, amount: Long, receivedOn: LocalDate, method: PayMethod,
         reference: String = "", applyFrom: YearMonth? = null,
     ): Long {
-        require(amount > 0) { "Amount must be more than 0" }
+        if (amount <= 0) throw EntryRefused("Enter an amount above 0")
+        if (receivedOn.isAfter(today())) throw EntryRefused("The date can't be in the future")
         return db.withTransaction {
             val month = YearMonth.from(receivedOn)
-            if (dao.isClosed(month) > 0) throw ClosedMonthException(month)
-            val tenant = requireNotNull(dao.tenant(tenantId)) { "No tenant $tenantId" }
+            refuseIfClosed(month)
+            val tenant = dao.tenant(tenantId)?.takeIf { !it.archived } ?: throw EntryRefused("This tenant is archived")
             val id = dao.insertPayment(PaymentEntity(0, tenantId, amount, receivedOn, method, reference.trim(), applyFrom))
             dao.updatePayment(dao.payment(id)!!.copy(receiptNo = "DH-" + id.toString().padStart(4, '0')))
-            dao.insertAudit(listOf(AuditEntity(at = today(), action = "Payment recorded", detail = "${tenant.name} · $amount RWF", paymentId = id)))
+            dao.insertAudit(listOf(AuditEntity(at = today(), action = "Payment recorded", detail = "${tenant.name} · ${"%,d".format(Locale.US, amount)} RWF", paymentId = id)))
             id
         }
     }
@@ -71,12 +74,16 @@ class Repository(private val db: DhDatabase) {
     /** Reverses a payment. The receipt stays on record, but the money counts in no total. */
     suspend fun reversePayment(paymentId: Long, reason: String) {
         db.withTransaction {
-            val p = requireNotNull(dao.payment(paymentId)) { "No payment $paymentId" }
+            val p = dao.payment(paymentId) ?: throw EntryRefused("This payment no longer exists")
             if (p.reversed) return@withTransaction
             val month = YearMonth.from(p.receivedOn)
-            if (dao.isClosed(month) > 0) throw ClosedMonthException(month)
+            refuseIfClosed(month)
             dao.updatePayment(p.copy(reversed = true, reversedOn = today(), reversalReason = reason.trim()))
             dao.insertAudit(listOf(AuditEntity(at = today(), action = "Payment reversed", detail = "${p.receiptNo} · ${reason.trim()}", paymentId = p.id)))
         }
+    }
+
+    private suspend fun refuseIfClosed(month: YearMonth) {
+        if (dao.isClosed(month) > 0) throw EntryRefused("${month.label()} is closed, so it can't be changed")
     }
 }

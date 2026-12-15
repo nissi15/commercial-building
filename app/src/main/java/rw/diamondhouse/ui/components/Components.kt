@@ -81,9 +81,9 @@ fun DhCard(
     padding: PaddingValues = PaddingValues(17.dp),
     onClick: (() -> Unit)? = null,
     spacing: Dp = 12.dp,
+    shape: androidx.compose.ui.graphics.Shape = RoundedCornerShape(21.dp),
     content: @Composable ColumnScope.() -> Unit,
 ) {
-    val shape = RoundedCornerShape(21.dp)
     Column(
         modifier
             .shadow(10.dp, shape, ambientColor = Dh.ShadowAmbient, spotColor = Dh.ShadowSpot)
@@ -297,10 +297,10 @@ fun <T> SortMenu(options: List<T>, selected: T, label: (T) -> String, onSelect: 
     }
 }
 
-/** Row of month buttons. The chosen month is black. Scrolls so the newest month is visible. */
+/** Row of month buttons. The chosen one is black and starts in view. */
 @Composable
 fun MonthPicker(months: List<String>, selected: Int, onSelect: (Int) -> Unit, modifier: Modifier = Modifier) {
-    val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = (months.size - 1).coerceAtLeast(0))
+    val state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = selected.coerceIn(0, (months.size - 1).coerceAtLeast(0)))
     androidx.compose.foundation.lazy.LazyRow(
         modifier.fillMaxWidth(), state = state,
         horizontalArrangement = Arrangement.spacedBy(8.dp),

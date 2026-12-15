@@ -12,6 +12,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import rw.diamondhouse.domain.Books
+import rw.diamondhouse.ui.Routes
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.ListCard
 import rw.diamondhouse.ui.components.ListRow
@@ -23,7 +24,7 @@ fun MoreScreen(books: Books, open: (String) -> Unit) {
     TabPage {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("More", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            CircleButton(Lucide.UserRound, "Account", { open("Account") })
+            CircleButton(Lucide.UserRound, "Account", { open(Routes.soon("Account")) })
         }
         Section("Building", listOf(
             Entry("Rooms", Lucide.DoorOpen, books.rooms.size.toString()),
@@ -37,8 +38,8 @@ fun MoreScreen(books: Books, open: (String) -> Unit) {
             Entry("Activity history", Lucide.History),
             Entry("Import tenants", Lucide.FileInput),
         ), open)
-        ListCard(listOf(Entry("Settings", Lucide.Settings, subtitle = "Synced"))) { e ->
-            ListRow(e.title, e.subtitle, e.icon, onClick = { open(e.title) }, chevron = true)
+        ListCard(listOf(Entry("Settings", Lucide.Settings))) { e ->
+            ListRow(e.title, e.subtitle, e.icon, onClick = { open(if (e.title == "Reminders") Routes.reminders() else Routes.soon(e.title)) }, chevron = true)
         }
     }
 }
@@ -47,7 +48,7 @@ fun MoreScreen(books: Books, open: (String) -> Unit) {
 private fun Section(title: String, entries: List<Entry>, open: (String) -> Unit) {
     Text(title, style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 2.dp))
     ListCard(entries) { e ->
-        ListRow(e.title, e.subtitle, e.icon, onClick = { open(e.title) }, chevron = e.value == null) {
+        ListRow(e.title, e.subtitle, e.icon, onClick = { open(if (e.title == "Reminders") Routes.reminders() else Routes.soon(e.title)) }, chevron = e.value == null) {
             if (e.value != null) Text(e.value, style = MaterialTheme.typography.titleSmall)
         }
     }

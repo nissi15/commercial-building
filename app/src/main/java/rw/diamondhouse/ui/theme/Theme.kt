@@ -26,7 +26,7 @@ object Dh {
     val Primary = Color(0xFF19191C)
     val Chip = Color(0xFFECECEF)
     val Circle = Color(0xFFEBECF0)
-    val Alt = Color(0xFFEEEFF2)
+    val Alt = Color(0xFFE2E3E9)
     val Divider = Color(0xFFEDEEF1)
     val Danger = Color(0xFFA23232)
     val GoodBg = Color(0xFFE3F5EA)

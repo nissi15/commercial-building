@@ -36,13 +36,16 @@ data class TenantRow(
     /** Room codes joined, e.g. "A12" or "B01, B02". */
     val room: String,
     val monthlyRent: Long,
-    /** Positive: owes. Negative: in credit. */
+    /** Positive: owes this much. Negative: owes nothing and has paid this much ahead. */
     val balance: Long,
+    /** Money paid ahead. Can be above 0 while [balance] is owed, if it was put towards a later month. */
+    val credit: Long,
     val dueDay: Int,
     val channel: Channel,
     /** This month's rent. */
     val status: RentStatus,
     val late: Boolean,
+    val phone: String = "",
 )
 
 data class MonthSummary(
@@ -59,7 +62,7 @@ data class MonthSummary(
     val payments: Int,
     val closed: Boolean,
 ) {
-    val label: String get() = month.month.getDisplayName(TextStyle.FULL, Locale.UK) + " " + month.year
+    val label: String get() = month.label()
     val short: String get() = month.month.getDisplayName(TextStyle.SHORT, Locale.UK).take(3)
     /** Share of expected rent that was received, 0 when nothing was expected. */
     val percent: Int get() = if (expected == 0L) 0 else (received * 100 / expected).toInt()
@@ -75,7 +78,20 @@ data class PaymentRow(
     val method: String,
     val amount: Long,
     val reversed: Boolean,
+    val reference: String = "",
+    val reversalReason: String = "",
+    /** Dated in a closed month, so it can no longer be reversed. */
+    val closed: Boolean = false,
 )
+
+/** One part of a payment, in words: "January 2027" or "Opening debt", and how much went there. */
+data class PaidTowards(val label: String, val amount: Long)
+
+/** What a payment would do, shown before it is saved. */
+data class PaymentPreview(val dueBefore: Long, val dueAfter: Long, val creditAfter: Long, val parts: List<PaidTowards>)
+
+fun YearMonth.label(): String = month.getDisplayName(TextStyle.FULL, Locale.UK) + " " + year
+fun YearMonth.shortLabel(): String = month.getDisplayName(TextStyle.SHORT, Locale.UK).take(3) + " " + year
 
 /** The figures every screen shows, worked out from [Records] with the [Ledger] rules. */
 class Books(
@@ -91,12 +107,72 @@ class Books(
     val expenses: List<ExpenseEntity>,
     /** What was still owed for this month's rent at points from the 1st to today. */
     val dueTrend: List<Long>,
+    private val leases: Map<Long, Lease> = emptyMap(),
+    private val changes: List<RentChange> = emptyList(),
+    private val ledgerPayments: List<Payment> = emptyList(),
 ) {
     val current: MonthSummary get() = months.last()
     val outstanding: Long get() = tenants.sumOf { it.balance.coerceAtLeast(0) }
     val dueCount: Int get() = tenants.count { it.balance > 0 }
     /** Tenants whose rent for this month is fully paid. */
     val paidCount: Int get() = tenants.count { it.status == RentStatus.Paid }
+
+    fun tenant(id: Long): TenantRow? = tenants.firstOrNull { it.id == id }
+    fun payment(id: Long): PaymentRow? = payments.firstOrNull { it.id == id }
+    fun paymentsOf(tenantId: Long) = payments.filter { it.tenantId == tenantId }
+    fun isClosed(month: YearMonth) = months.any { it.month == month && it.closed }
+
+    private val statements: Map<Long, Statement> by lazy {
+        leases.mapValues { (_, l) -> Ledger.statement(l, changes, ledgerPayments, current.month) }
+    }
+    fun statement(tenantId: Long): Statement? = statements[tenantId]
+    fun dueDate(tenantId: Long, month: YearMonth): LocalDate? = leases[tenantId]?.dueDate(month)
+
+    /** Every tenant's rent for one month as it stands today. [TenantRow.balance] is what is owed for that month alone. */
+    fun rentFor(month: YearMonth): List<TenantRow> = tenants.mapNotNull { t ->
+        val lease = leases[t.id] ?: return@mapNotNull null
+        val line = statements[t.id]?.line(month) ?: return@mapNotNull null
+        t.copy(monthlyRent = line.charged, balance = line.owing, credit = 0, status = line.status, late = Ledger.isLate(lease, line, today))
+    }
+
+    /** Months a payment can start from: every unpaid month so far, this month and the next. */
+    fun applyChoices(tenantId: Long): List<YearMonth> {
+        val s = statements[tenantId] ?: return emptyList()
+        val next = current.month.plusMonths(1)
+        return s.months.filter { (it.month <= current.month && it.owing > 0) || it.month == current.month || it.month == next }
+            .filter { it.charged > 0 }.map { it.month }
+    }
+
+    /** Where a saved payment went. A reversed payment went nowhere. */
+    fun paidTowards(paymentId: Long): List<PaidTowards> {
+        val p = ledgerPayments.firstOrNull { it.id == paymentId && !it.reversed } ?: return emptyList()
+        return towards(p, ledgerPayments)
+    }
+
+    fun preview(tenantId: Long, amount: Long, receivedOn: LocalDate, applyFrom: YearMonth?): PaymentPreview? {
+        val lease = leases[tenantId] ?: return null
+        val before = statements[tenantId] ?: return null
+        if (amount <= 0) return PaymentPreview(before.due, before.due, before.credit, emptyList())
+        // The id sorts last, as the saved payment's will.
+        val p = Payment(Long.MAX_VALUE, tenantId, amount, receivedOn, applyFrom)
+        val after = Ledger.statement(lease, changes, ledgerPayments + p, current.month)
+        return PaymentPreview(before.due, after.due, after.credit, towards(p, ledgerPayments + p))
+    }
+
+    /** What the tenant would owe if this payment were reversed. */
+    fun dueAfterReversal(paymentId: Long): Long {
+        val p = ledgerPayments.firstOrNull { it.id == paymentId } ?: return 0
+        val lease = leases[p.tenantId] ?: return 0
+        return Ledger.statement(lease, changes, ledgerPayments - p, current.month).due
+    }
+
+    private fun towards(p: Payment, all: List<Payment>): List<PaidTowards> {
+        val lease = leases[p.tenantId] ?: return emptyList()
+        val parts = Ledger.allocate(lease, changes, all).filter { it.paymentId == p.id }
+        val left = p.amount - parts.sumOf { it.amount }
+        return parts.map { PaidTowards(it.month?.label() ?: "Opening debt", it.amount) } +
+            if (left > 0) listOf(PaidTowards("Advance credit", left)) else emptyList()
+    }
 
     fun paymentsIn(month: YearMonth) = payments.filter { YearMonth.from(it.receivedOn) == month && !it.reversed }
     fun expensesIn(month: YearMonth) = expenses.filter { YearMonth.from(it.spentOn) == month }.sortedBy { it.spentOn }
@@ -122,8 +198,8 @@ class Books(
                     id = t.id, name = t.name,
                     room = roomsOf[a.id].orEmpty().sorted().joinToString(", "),
                     monthlyRent = Ledger.charge(l, changes, current).takeIf { it > 0 } ?: a.monthlyRent,
-                    balance = s.balance, dueDay = a.dueDay, channel = t.channel,
-                    status = line.status, late = Ledger.isLate(l, line, today),
+                    balance = if (s.due > 0) s.due else -s.credit, credit = s.credit, dueDay = a.dueDay, channel = t.channel,
+                    status = line.status, late = Ledger.isLate(l, line, today), phone = t.phone,
                 )
             }
 
@@ -155,6 +231,7 @@ class Books(
                     PaymentRow(
                         it.id, it.receiptNo, it.tenantId, names[it.tenantId].orEmpty(), roomOfTenant[it.tenantId].orEmpty(),
                         it.receivedOn, it.method.label, it.amount, it.reversed,
+                        it.reference, it.reversalReason, closed = YearMonth.from(it.receivedOn) in closed,
                     )
                 }
 
@@ -173,6 +250,7 @@ class Books(
                 payments = paymentRows,
                 expenses = r.expenses.sortedByDescending { it.spentOn },
                 dueTrend = dueTrend(leases.values, changes, payments, today),
+                leases = leases, changes = changes, ledgerPayments = payments,
             )
         }
 
