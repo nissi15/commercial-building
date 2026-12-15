@@ -162,6 +162,12 @@ class PaymentFlowTest {
         assertFalse(window.isNavigationBarContrastEnforced) // Otherwise Android adds a grey strip.
     }
 
+    @Test fun moneyShowsWhatIsUnpaidForTheChosenMonth() {
+        tapIcon("Money"); see("Unpaid"); see("2.1M"); see("18 Jan · MoMo")
+        tap("Dec 2026"); see("December 2026 is closed"); shot("17-money-closed")
+        tap("Jan 2027"); tap("Unpaid"); see("Payments due")
+    }
+
     @Test fun theCalendarSaysWhichMonthIsClosed() {
         tap("Record payment"); tap("Kivu Studio", scroll = true); tap("Date")
         see("December 2026 is closed. Choose a later day, up to today.")

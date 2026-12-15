@@ -113,12 +113,13 @@ private fun MonthRow(books: Books, tenantId: Long, line: MonthLine) {
     }
 }
 
-/** A payment in a list. A reversed one is struck through. */
+/** A payment in a list. A reversed one is struck through. [brief] leaves out the year and receipt number. */
 @Composable
-fun PaymentLine(p: PaymentRow, showTenant: Boolean = true, onClick: () -> Unit) {
+fun PaymentLine(p: PaymentRow, showTenant: Boolean = true, brief: Boolean = false, onClick: () -> Unit) {
+    val date = dateText(p.receivedOn)
     ListRow(
         if (showTenant) p.tenant else if (p.reversed) "Payment reversed" else "Payment received",
-        "${dateText(p.receivedOn)} · ${p.method}",
+        "${if (brief) date.substringBeforeLast(' ') else date} · ${p.method}",
         if (p.reversed) Lucide.Undo2 else Lucide.ArrowDownLeft, onClick = onClick,
     ) {
         Column(horizontalAlignment = Alignment.End) {
@@ -126,7 +127,8 @@ fun PaymentLine(p: PaymentRow, showTenant: Boolean = true, onClick: () -> Unit) 
                 rwf(p.amount),
                 style = MaterialTheme.typography.titleSmall.copy(textDecoration = if (p.reversed) TextDecoration.LineThrough else null),
             )
-            Text(if (p.reversed && showTenant) "Reversed" else p.receiptNo, style = MaterialTheme.typography.bodySmall)
+            val under = if (p.reversed && showTenant) "Reversed" else if (brief) null else p.receiptNo
+            if (under != null) Text(under, style = MaterialTheme.typography.bodySmall)
         }
     }
 }

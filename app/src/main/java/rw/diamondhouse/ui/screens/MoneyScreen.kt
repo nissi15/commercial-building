@@ -7,15 +7,18 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.offset
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.width
+import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -25,12 +28,12 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.PathEffect
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
@@ -71,10 +74,12 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
 
         CollectionChart(months, months.indexOf(month)) { picked = it }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-            MiniStat(Lucide.Clock, "Outstanding", rwfShort(month.outstanding), Modifier.weight(1f)) { open(Routes.DUE) }
-            MiniStat(Lucide.Wallet, "Expenses", rwfShort(month.expenses), Modifier.weight(1f)) { open(Routes.soon("Expenses")) }
-            MiniStat(Lucide.ReceiptText, "Payments", month.payments.toString(), Modifier.weight(1f)) { open(Routes.receipts(month = month.month)) }
+        DhCard(padding = PaddingValues(0.dp)) {
+            Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
+                Half(Lucide.Clock, "Unpaid", rwfShort(month.outstanding), Modifier.weight(1f)) { open(Routes.DUE) }
+                Box(Modifier.fillMaxHeight().padding(vertical = 16.dp).width(1.dp).background(Dh.Divider))
+                Half(Lucide.Wallet, "Expenses", rwfShort(month.expenses), Modifier.weight(1f)) { open(Routes.soon("Expenses")) }
+            }
         }
 
         Row(Modifier.fillMaxWidth().padding(top = 4.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -89,7 +94,7 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
                 )
             }
         } else {
-            ListCard(books.paymentsIn(month.month).take(3), empty = "No payments yet") { p -> PaymentLine(p) { open(Routes.receipt(p.id)) } }
+            ListCard(books.paymentsIn(month.month).take(3), empty = "No payments yet") { p -> PaymentLine(p, brief = true) { open(Routes.receipt(p.id)) } }
         }
     }
 }
@@ -103,17 +108,18 @@ private fun CollectionChart(months: List<MonthSummary>, picked: Int, onPick: (In
     val month = months[picked]
     val percent = month.percent
     DhCard(padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 16.dp), spacing = 0.dp) {
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            Text("Rent collected", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-            Legend()
-        }
+        Text("Rent collected", style = MaterialTheme.typography.bodyMedium)
         Spacer(Modifier.height(6.dp))
         Money(month.received, size = 30.sp)
         Spacer(Modifier.height(2.dp))
-        Text(
-            "$percent% of ${rwf(month.expected)} RWF expected",
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-        )
+        // The dashes match the line across the chart, so it needs no legend.
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(3.dp)) {
+            repeat(2) { Box(Modifier.size(width = 6.dp, height = 1.5.dp).background(Dh.Muted)) }
+            Text(
+                "$percent% of ${rwfShort(month.expected)} expected", Modifier.padding(start = 4.dp),
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
+            )
+        }
         Spacer(Modifier.height(18.dp))
 
         val max = months.maxOf { maxOf(it.received, it.expected) }.coerceAtLeast(1).toFloat() * 1.05f
@@ -153,28 +159,14 @@ private fun CollectionChart(months: List<MonthSummary>, picked: Int, onPick: (In
     }
 }
 
+/** One side of the Unpaid / Expenses card. */
 @Composable
-private fun Legend() {
-    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(5.dp)) {
-        Box(Modifier.size(8.dp).clip(CircleShape).background(Dh.Primary))
-        Text("Collected", style = MaterialTheme.typography.labelSmall, color = Dh.Muted)
-        Spacer(Modifier.size(4.dp))
-        Box(Modifier.size(width = 12.dp, height = 1.5.dp).background(Dh.Muted))
-        Text("Expected", style = MaterialTheme.typography.labelSmall, color = Dh.Muted)
-    }
-}
-
-@Composable
-private fun MiniStat(
-    icon: androidx.compose.ui.graphics.vector.ImageVector,
-    label: String,
-    value: String,
-    modifier: Modifier = Modifier,
-    onClick: () -> Unit,
-) {
-    DhCard(modifier, onClick = onClick, padding = PaddingValues(14.dp), spacing = 6.dp) {
-        androidx.compose.material3.Icon(icon, null, tint = Dh.Primary, modifier = Modifier.size(18.dp))
-        Text(value, style = MaterialTheme.typography.headlineSmall)
-        Text(label, style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp))
+private fun Half(icon: ImageVector, label: String, value: String, modifier: Modifier, onClick: () -> Unit) {
+    Column(modifier.pressable(onClick).padding(horizontal = 20.dp, vertical = 16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Icon(icon, null, tint = Dh.Muted, modifier = Modifier.size(16.dp))
+            Text(label, style = MaterialTheme.typography.bodyMedium)
+        }
+        Text(value, style = MaterialTheme.typography.headlineLarge)
     }
 }

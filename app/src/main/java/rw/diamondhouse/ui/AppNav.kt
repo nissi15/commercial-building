@@ -10,8 +10,12 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -29,6 +33,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
@@ -130,6 +135,16 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             }
             page(Routes.SOON, navArgument("title") { defaultValue = "" }) { _, a -> ComingSoonScreen(a.getString("title").orEmpty(), back) }
         }
+        // A tenant's page keeps the bar with Tenants lit, as in the design.
+        val tab = if (current == Routes.TENANT) Routes.TENANTS else current
+        val showBar = tabs.any { it.route == tab }
+        if (showBar) {
+            // Cards fade out before the phone's own buttons, so the two never overlap.
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth()) {
+                Box(Modifier.fillMaxWidth().height(36.dp).background(Brush.verticalGradient(listOf(Dh.Canvas.copy(alpha = 0f), Dh.Canvas))))
+                Spacer(Modifier.fillMaxWidth().background(Dh.Canvas).navigationBarsPadding())
+            }
+        }
         if (current == "home") {
             Image(
                 Doodles.Cash, null,
@@ -138,9 +153,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                     .padding(start = 8.dp, bottom = 12.dp).size(56.dp).zIndex(0.5f),
             )
         }
-        // A tenant's page keeps the bar with Tenants lit, as in the design.
-        val tab = if (current == Routes.TENANT) Routes.TENANTS else current
-        if (tabs.any { it.route == tab }) {
+        if (showBar) {
             FloatingNav(tab) { route ->
                 // Home is the base of the stack. Other tabs sit one level above it,
                 // so Back from any tab returns Home, and Back from Home leaves the app.
