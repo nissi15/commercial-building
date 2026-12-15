@@ -5,6 +5,9 @@ import android.graphics.Bitmap
 import android.graphics.Canvas
 import androidx.compose.ui.test.SemanticsMatcher
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.assertIsNotDisplayed
+import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.getUnclippedBoundsInRoot
 import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
@@ -89,6 +92,26 @@ class PaymentFlowTest {
         tap("Save payment"); see("Payment saved"); tap("Done")
         see("Rent by month")
         tapIcon("Home"); see("8,550,000"); see("37 of 45")
+    }
+
+    @Test @Config(sdk = [34], qualifiers = "w360dp-h640dp-xhdpi")
+    fun homeHeadingStaysWhileTheCardsScroll() {
+        see("8,400,000")
+        val before = app.onNodeWithText("Diamond House").getUnclippedBoundsInRoot()
+        app.onNodeWithText("Reminders").performScrollTo(); shot("15-home-scrolled")
+        app.onNodeWithText("January 2027").assertIsNotDisplayed()
+        app.onNodeWithText("Diamond House").assertIsDisplayed()
+        assertEquals(before, app.onNodeWithText("Diamond House").getUnclippedBoundsInRoot())
+    }
+
+    @Test fun bottomBarMarksTheOpenTab() {
+        see("8,400,000")
+        listOf("Tenants", "Money", "More", "Home").forEach { name ->
+            app.onNode(hasContentDescription(name) and hasClickAction()).performClick()
+            app.waitForIdle()
+            app.onNode(hasContentDescription(name) and hasClickAction()).assertIsSelected()
+            shot("16-tab-$name")
+        }
     }
 
     @Test fun listsFilterByMonth() {

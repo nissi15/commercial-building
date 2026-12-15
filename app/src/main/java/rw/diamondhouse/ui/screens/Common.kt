@@ -26,6 +26,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import rw.diamondhouse.ui.components.CircleButton
@@ -33,20 +34,35 @@ import rw.diamondhouse.ui.components.DhCard
 import rw.diamondhouse.ui.components.ScreenTitle
 import rw.diamondhouse.ui.theme.Dh
 
-/** Scrollable page for a bottom-tab screen. Leaves room for the floating nav bar. */
+/**
+ * Scrollable page for a bottom-tab screen. Leaves room for the floating nav bar.
+ * A [header] stays in place while the rest scrolls under it.
+ */
 @Composable
-fun TabPage(content: @Composable ColumnScope.() -> Unit) {
-    Column(
-        Modifier
-            .fillMaxSize()
-            .statusBarsPadding()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp),
-    ) {
-        Spacer(Modifier.height(2.dp))
-        content()
-        Spacer(Modifier.height(110.dp))
+fun TabPage(header: (@Composable () -> Unit)? = null, content: @Composable ColumnScope.() -> Unit) {
+    Column(Modifier.fillMaxSize().statusBarsPadding()) {
+        if (header != null) Box(Modifier.padding(start = 14.dp, end = 14.dp, top = 19.dp)) { header() }
+        Box(Modifier.weight(1f)) {
+            Column(
+                Modifier
+                    .fillMaxSize()
+                    .verticalScroll(rememberScrollState())
+                    .padding(horizontal = 14.dp),
+                verticalArrangement = Arrangement.spacedBy(11.dp),
+            ) {
+                // With a header, this and the 11dp spacing make the same gap as between cards.
+                Spacer(Modifier.height(if (header != null) 0.dp else 2.dp))
+                content()
+                Spacer(Modifier.height(110.dp))
+            }
+            // Cards fade out under the header instead of being cut off by a hard line.
+            if (header != null) {
+                Box(
+                    Modifier.fillMaxWidth().height(11.dp)
+                        .background(Brush.verticalGradient(listOf(Dh.Canvas, Dh.Canvas.copy(alpha = 0f)))),
+                )
+            }
+        }
     }
 }
 

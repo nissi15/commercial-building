@@ -175,11 +175,11 @@ private fun androidx.compose.foundation.layout.BoxScope.FloatingNav(current: Str
             val on = tab.route == current
             Box(
                 Modifier.size(50.dp).clip(CircleShape)
-                    .background(if (on) Dh.Circle else Color.Transparent)
+                    .background(if (on) Dh.TabOn else Color.Transparent)
                     .semantics { selected = on; role = Role.Tab }
                     .pressable { go(tab.route) },
                 contentAlignment = Alignment.Center,
-            ) { Icon(tab.icon, tab.label, tint = Dh.Primary, modifier = Modifier.size(22.dp)) }
+            ) { Icon(tab.icon, tab.label, tint = if (on) Dh.Ink else Dh.Muted, modifier = Modifier.size(22.dp)) }
         }
     }
 }

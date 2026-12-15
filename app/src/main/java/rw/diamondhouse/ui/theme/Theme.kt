@@ -26,6 +26,8 @@ object Dh {
     val Primary = Color(0xFF19191C)
     val Chip = Color(0xFFECECEF)
     val Circle = Color(0xFFEBECF0)
+    /** Behind the open tab in the bottom bar. Darker than Circle so it shows on a phone outdoors. */
+    val TabOn = Color(0xFFDADBE2)
     val Alt = Color(0xFFE2E3E9)
     val Divider = Color(0xFFEDEEF1)
     val Danger = Color(0xFFA23232)

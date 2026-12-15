@@ -44,12 +44,12 @@ import rw.diamondhouse.ui.theme.Dh
 @Composable
 fun HomeScreen(books: Books, open: (String) -> Unit) {
     val month = books.current
-    TabPage {
-        Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+    TabPage(header = {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Diamond House", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
             CircleButton(Lucide.UserRound, "Manager account", { open(Routes.soon("Account")) })
         }
-
+    }) {
         DhCard(padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp), spacing = 0.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).pressable { open(Routes.soon("Statement period")) }, verticalAlignment = Alignment.CenterVertically) {
