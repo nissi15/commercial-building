@@ -104,6 +104,28 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
         }
     }
 
+    // --- Online backup ---
+
+    /** Emits after every change to any table. */
+    val changes: Flow<Unit> = combine(records, dao.audit()) { _, _ -> }
+
+    suspend fun copyOut(): BuildingCopy = db.copyOut()
+
+    /** Puts a copy from the online backup in place of everything on this phone. */
+    suspend fun replaceWith(json: String) {
+        val sample = settings.sampleMode.value
+        try {
+            db.withTransaction {
+                db.copyIn(json)
+                if (sample) settings.setSampleMode(false)
+            }
+        } catch (e: Throwable) {
+            // Nothing was saved, so the sample building is still there.
+            if (sample) settings.setSampleMode(true)
+            throw e
+        }
+    }
+
     // --- Tenants and rooms ---
 
     suspend fun addTenant(d: TenantDraft): Long = db.withTransaction { insert(d) }
@@ -117,7 +139,7 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
         try {
             db.withTransaction {
                 if (replaceSample) {
-                    clearSample()
+                    db.eraseBuilding()
                     settings.setSampleMode(false)
                 }
                 tenants.forEach { insert(it, audit = false) }
@@ -129,16 +151,6 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
             if (replaceSample) settings.setSampleMode(true)
             throw e
         }
-    }
-
-    private fun clearSample() {
-        val sql = db.openHelper.writableDatabase
-        listOf(
-            "payments", "rent_changes", "agreement_rooms", "agreements", "tenants", "rooms",
-            "expenses", "repairs", "audit_log", "closed_months",
-        ).forEach { sql.execSQL("DELETE FROM $it") }
-        // Receipts start again from DH-0001.
-        sql.execSQL("DELETE FROM sqlite_sequence")
     }
 
     private suspend fun insert(d: TenantDraft, audit: Boolean = true): Long {

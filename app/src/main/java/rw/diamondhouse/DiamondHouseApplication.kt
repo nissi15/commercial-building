@@ -5,6 +5,9 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import rw.diamondhouse.data.Backup
+import rw.diamondhouse.data.BackupWorker
+import rw.diamondhouse.data.Cloud
 import rw.diamondhouse.data.Repository
 import rw.diamondhouse.data.Settings
 import rw.diamondhouse.data.db.DhDatabase
@@ -16,8 +19,24 @@ class DiamondHouseApplication : Application() {
 
     val settings: Settings by lazy { Settings(this) }
 
+    val backup: Backup by lazy {
+        Backup(this, repository, settings, Cloud(cloudUrl, cloudKey), appScope) { changed ->
+            if (changed) BackupWorker.afterChange(this) else BackupWorker.everyDay(this)
+        }
+    }
+
     override fun onCreate() {
         super.onCreate()
-        appScope.launch { repository.seedIfEmpty() }
+        appScope.launch {
+            repository.seedIfEmpty()
+            backup.start()
+            backup.sync(lookOnline = true)
+        }
+    }
+
+    companion object {
+        // Tests point these at a pretend server.
+        var cloudUrl = BuildConfig.SUPABASE_URL
+        var cloudKey = BuildConfig.SUPABASE_KEY
     }
 }

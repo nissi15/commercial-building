@@ -1,9 +1,15 @@
+import java.util.Properties
+
 plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.android)
     alias(libs.plugins.kotlin.compose)
     alias(libs.plugins.ksp)
 }
+
+// Where the online backup lives. Kept in local.properties, which is not in the repo. Without it the app works without backup.
+val local = Properties().apply { rootProject.file("local.properties").takeIf { it.exists() }?.inputStream()?.use(::load) }
+fun fromLocal(name: String) = "\"" + local.getProperty(name, "").trim().trimEnd('/') + "\""
 
 android {
     namespace = "rw.diamondhouse"
@@ -15,6 +21,8 @@ android {
         targetSdk = 35
         versionCode = 1
         versionName = "0.1.0"
+        buildConfigField("String", "SUPABASE_URL", fromLocal("supabase.url"))
+        buildConfigField("String", "SUPABASE_KEY", fromLocal("supabase.key"))
     }
 
     buildTypes {
@@ -29,7 +37,7 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures { compose = true; buildConfig = true }
     // Screen tests run on the laptop with Robolectric, so they need no emulator.
     testOptions { unitTests.isIncludeAndroidResources = true }
 }
@@ -49,6 +57,7 @@ dependencies {
     implementation(libs.androidx.compose.material3)
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
+    implementation(libs.androidx.work.runtime.ktx)
     ksp(libs.androidx.room.compiler)
     debugImplementation(libs.androidx.compose.ui.tooling)
     debugImplementation(libs.androidx.compose.ui.test.manifest)

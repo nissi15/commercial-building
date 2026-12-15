@@ -25,6 +25,9 @@ import androidx.compose.material3.Icon
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -47,9 +50,14 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
+import rw.diamondhouse.data.BackupStep
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.components.pressable
+import rw.diamondhouse.ui.screens.AccountScreen
 import rw.diamondhouse.ui.screens.AgreementScreen
+import rw.diamondhouse.ui.screens.BackupScreen
+import rw.diamondhouse.ui.screens.RestoreScreen
+import rw.diamondhouse.ui.screens.SignInScreen
 import rw.diamondhouse.ui.screens.AgreementsScreen
 import rw.diamondhouse.ui.screens.ArchiveScreen
 import rw.diamondhouse.ui.screens.ChangeRentScreen
@@ -100,11 +108,24 @@ private fun number(name: String) = navArgument(name) { type = NavType.LongType; 
 @Composable
 fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Factory)) {
     val books by vm.books.collectAsStateWithLifecycle()
+    val online by vm.backup.state.collectAsStateWithLifecycle()
+    var justSignedIn by rememberSaveable { mutableStateOf(false) }
+    var welcomed by rememberSaveable { mutableStateOf(vm.settings.welcomed || online.step != BackupStep.SignedOut) }
+    if (!welcomed) {
+        val enter = { vm.settings.welcomed = true; welcomed = true }
+        SignInScreen(online.email, online.problem, {}, enter, { e, p, error, done -> vm.online(error, done) { signIn(e, p) } }, { justSignedIn = true; enter() })
+        return
+    }
     val nav = rememberNavController()
     val entry by nav.currentBackStackEntryAsState()
     val current = entry?.destination?.route
     val open: (String) -> Unit = { route -> nav.navigate(route) }
     val back: () -> Unit = { nav.popBackStack() }
+    // A new phone goes straight to the building waiting online.
+    LaunchedEffect(justSignedIn) {
+        if (justSignedIn && online.copies.isNotEmpty() && online.step != BackupStep.Saved) open(Routes.BACKUP)
+        justSignedIn = false
+    }
 
     Box(Modifier.fillMaxSize().background(Dh.Canvas)) {
         NavHost(
@@ -115,7 +136,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             fun page(route: String, vararg args: NamedNavArgument, content: @Composable (Books, Bundle) -> Unit) {
                 composable(route, args.toList()) { e -> books?.let { content(it, e.arguments ?: Bundle.EMPTY) } }
             }
-            page(Routes.HOME) { b, _ -> HomeScreen(b, open) }
+            page(Routes.HOME) { b, _ -> HomeScreen(b, online, open) }
             page(Routes.TENANTS) { b, _ -> TenantsScreen(b, open) }
             page(Routes.MONEY) { b, _ -> MoneyScreen(b, open) }
             page(Routes.MORE) { b, _ -> MoreScreen(b, open) }
@@ -199,6 +220,23 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                 // The rows live in memory only. If Android closed the app, the file has to be chosen again.
                 if (read == null) LaunchedEffect(Unit) { back() }
                 else ImportReviewScreen(b, read, sample, vm::changeImportRow, vm.save, back, toTenants)
+            }
+            page(Routes.ACCOUNT) { _, _ -> AccountScreen(online, { error, done -> vm.online(error, done) { signOut() } }, back, open) }
+            page(Routes.SIGN_IN) { _, _ ->
+                SignInScreen(online.email, online.problem, back, null, { e, p, error, done -> vm.online(error, done) { signIn(e, p) } }) {
+                    nav.navigate(Routes.BACKUP) { popUpTo(Routes.HOME) }
+                }
+            }
+            page(Routes.BACKUP) { _, _ ->
+                BackupScreen(
+                    online, vm.backup.device, { error, done -> vm.online(error, done) { sync(lookOnline = true) } },
+                    { error, done -> vm.online(error, done) { keepThisPhone() } }, back, open,
+                )
+            }
+            page(Routes.RESTORE, number("id")) { _, a ->
+                RestoreScreen(online, a.getLong("id"), { revision, error, done -> vm.online(error, done) { restore(revision) } }, back) {
+                    nav.popBackStack(Routes.HOME, inclusive = false)
+                }
             }
             page(Routes.SOON, navArgument("title") { defaultValue = "" }) { _, a -> ComingSoonScreen(a.getString("title").orEmpty(), back) }
         }

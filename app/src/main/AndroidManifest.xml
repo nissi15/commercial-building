@@ -1,5 +1,7 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Only for the online backup. -->
+    <uses-permission android:name="android.permission.INTERNET" />
     <!-- Lets Android 11 and later hand reminders straight to WhatsApp. -->
     <queries>
         <package android:name="com.whatsapp" />

@@ -39,6 +39,10 @@ object Routes {
     const val NEW_ROOM = "newRoom"
     const val MONTH = "month/{month}"
     const val IMPORT = "import"
+    const val ACCOUNT = "account"
+    const val SIGN_IN = "signIn"
+    const val BACKUP = "backup"
+    const val RESTORE = "restore/{id}"
     const val IMPORT_REVIEW = "importReview"
 
     fun pay(tenantId: Long) = "pay/$tenantId"
@@ -62,6 +66,7 @@ object Routes {
     fun rooms(vacantOnly: Boolean = false) = "rooms?vacant=$vacantOnly"
     fun room(code: String) = "room/" + Uri.encode(code)
     fun month(month: YearMonth) = "month/$month"
+    fun restore(revision: Long) = "restore/$revision"
     /** A screen that is not built yet. */
     fun soon(title: String) = "screen/" + Uri.encode(title)
 }

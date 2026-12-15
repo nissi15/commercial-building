@@ -31,6 +31,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import rw.diamondhouse.data.BackupState
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.Routes
 import rw.diamondhouse.ui.components.CircleButton
@@ -42,12 +43,12 @@ import rw.diamondhouse.ui.components.pressable
 import rw.diamondhouse.ui.theme.Dh
 
 @Composable
-fun HomeScreen(books: Books, open: (String) -> Unit) {
+fun HomeScreen(books: Books, backup: BackupState, open: (String) -> Unit) {
     val month = books.current
     TabPage(header = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Diamond House", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            CircleButton(Lucide.UserRound, "Manager account", { open(Routes.soon("Account")) })
+            CircleButton(Lucide.UserRound, "Manager account", { open(Routes.ACCOUNT) })
         }
     }) {
         DhCard(padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp), spacing = 0.dp) {
@@ -56,7 +57,8 @@ fun HomeScreen(books: Books, open: (String) -> Unit) {
                     Text(month.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp))
                     Icon(Lucide.ChevronDown, null, modifier = Modifier.size(18.dp))
                 }
-                Tag("On this phone", icon = Lucide.Smartphone)
+                val (text, tone, icon) = backup.tag()
+                Box(Modifier.pressable { open(Routes.BACKUP) }) { Tag(text, tone, icon) }
             }
             Spacer(Modifier.height(22.dp))
             Money(month.received)

@@ -24,7 +24,7 @@ fun MoreScreen(books: Books, open: (String) -> Unit) {
     TabPage {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("More", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            CircleButton(Lucide.UserRound, "Account", { open(Routes.soon("Account")) })
+            CircleButton(Lucide.UserRound, "Account", { open(Routes.ACCOUNT) })
         }
         Section("Building", listOf(
             Entry("Rooms", Lucide.DoorOpen, books.rooms.size.toString()),
@@ -42,7 +42,7 @@ fun MoreScreen(books: Books, open: (String) -> Unit) {
             Entry("Activity history", Lucide.History),
             Entry("Import tenants", Lucide.FileInput),
         ), open)
-        ListCard(listOf(Entry("Settings", Lucide.Settings))) { e ->
+        ListCard(listOf(Entry("Online backup", Lucide.Cloud), Entry("Settings", Lucide.Settings))) { e ->
             ListRow(e.title, e.subtitle, e.icon, onClick = { open(route(e.title)) }, chevron = true)
         }
     }
@@ -63,5 +63,6 @@ private fun route(title: String) = when (title) {
     "Rooms" -> Routes.rooms()
     "Agreements" -> Routes.AGREEMENTS
     "Import tenants" -> Routes.IMPORT
+    "Online backup" -> Routes.BACKUP
     else -> Routes.soon(title)
 }

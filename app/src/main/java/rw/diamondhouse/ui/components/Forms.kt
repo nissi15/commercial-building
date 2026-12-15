@@ -83,6 +83,7 @@ fun dateText(d: LocalDate): String = d.format(dayMonthYear)
 fun SubPage(
     back: () -> Unit,
     middle: String = "",
+    showBack: Boolean = true,
     action: @Composable () -> Unit = {},
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
     endSpace: androidx.compose.ui.unit.Dp = 18.dp,
@@ -93,7 +94,7 @@ fun SubPage(
             Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (showBack) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleButton(Lucide.ArrowLeft, "Back", back)
                 Text(middle, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
                 Box(Modifier.size(40.dp)) { action() }

@@ -10,11 +10,17 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import org.junit.BeforeClass
 import org.junit.Rule
 import java.io.File
 
 /** What every whole-app test needs: waiting, tapping and taking pictures. */
 abstract class WholeApp {
+    companion object {
+        /** Screen tests never use the real online backup. */
+        @BeforeClass @JvmStatic fun noOnlineBackup() { DiamondHouseApplication.cloudUrl = "" }
+    }
+
     @get:Rule val app = createAndroidComposeRule<MainActivity>()
 
     protected fun waitFor(m: SemanticsMatcher) = app.waitUntil(30_000) { app.onAllNodes(m).fetchSemanticsNodes().isNotEmpty() }

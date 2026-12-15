@@ -17,6 +17,7 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import rw.diamondhouse.DiamondHouseApplication
+import rw.diamondhouse.data.Backup
 import rw.diamondhouse.data.EntryRefused
 import rw.diamondhouse.data.Repository
 import rw.diamondhouse.data.Settings
@@ -45,7 +46,9 @@ typealias Save = (onError: (String) -> Unit, onDone: () -> Unit, change: suspend
 /** The Word file the manager chose, and how to read it. */
 data class ImportSource(val file: Uri, val companyFirst: Boolean, val start: LocalDate, val end: LocalDate)
 
-class BooksViewModel(private val repository: Repository, val settings: Settings, private val files: ContentResolver) : ViewModel() {
+class BooksViewModel(
+    private val repository: Repository, val settings: Settings, private val files: ContentResolver, val backup: Backup,
+) : ViewModel() {
     /** Null until the database has been read for the first time. */
     val books: StateFlow<Books?> = repository.books.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
@@ -83,6 +86,21 @@ class BooksViewModel(private val repository: Repository, val settings: Settings,
 
     fun changeImportRow(row: ImportRow) = rows.update { all -> all?.map { if (it.number == row.number) row else it } }
 
+    /** Runs one of the backup's own jobs. It doesn't hold up saving: both wait for the database in turn. */
+    fun online(onError: (String) -> Unit, onDone: () -> Unit, job: suspend Backup.() -> Unit) {
+        viewModelScope.launch {
+            try {
+                backup.job()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                onError((e as? EntryRefused)?.message ?: "That didn't work. Nothing was changed. Please try again.")
+                return@launch
+            }
+            onDone()
+        }
+    }
+
     private fun write(onError: (String) -> Unit, block: suspend () -> Unit) {
         if (busy) return
         busy = true
@@ -106,7 +124,7 @@ class BooksViewModel(private val repository: Repository, val settings: Settings,
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as DiamondHouseApplication
-                BooksViewModel(app.repository, app.settings, app.contentResolver)
+                BooksViewModel(app.repository, app.settings, app.contentResolver, app.backup)
             }
         }
     }
