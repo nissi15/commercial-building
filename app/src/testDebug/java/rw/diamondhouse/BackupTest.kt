@@ -78,9 +78,9 @@ class BackupTest {
 
     @Test fun onlyTheRealBuildingIsSentAndOnlyWhenItChanged() = runBlocking {
         repository.seedIfEmpty()
-        refused("The email or password is wrong") { backup.signIn("manager@example.com", "wrong") }
+        refused("This licence code is wrong") { backup.signIn("manager@diamondhouse.example", "wrong") }
         assertEquals(BackupStep.SignedOut, step)
-        backup.signIn("manager@example.com", "right")
+        backup.signIn("manager@diamondhouse.example", "right")
         assertEquals(BackupStep.Sample, step)
         assertTrue(server.saved.isEmpty())
         realBuilding()
@@ -94,7 +94,7 @@ class BackupTest {
     }
 
     @Test fun aChangeMadeOfflineIsSentLater() = runBlocking {
-        realBuilding(); backup.signIn("manager@example.com", "right"); assertEquals(BackupStep.Saved, step)
+        realBuilding(); backup.signIn("manager@diamondhouse.example", "right"); assertEquals(BackupStep.Saved, step)
         server.offline = true
         repository.addRoom("B1")
         assertEquals(false, backup.sync()); assertEquals(BackupStep.Waiting, step)
@@ -107,7 +107,7 @@ class BackupTest {
     }
 
     @Test fun anotherPhonesCopyIsNeverOverwrittenWithoutAsking() = runBlocking {
-        realBuilding(); backup.signIn("manager@example.com", "right")
+        realBuilding(); backup.signIn("manager@diamondhouse.example", "right")
         val mine = repository.copyOut().json
         server.save("other", mine.replace("Shop Two", "Shop Three"))
         backup.sync(lookOnline = true); assertEquals(BackupStep.Choose, step)
@@ -132,7 +132,7 @@ class BackupTest {
         // A fresh phone, still showing the sample building.
         repository.replaceWith(building.replace("Shop One", "Old")); settings.setSampleMode(true)
         server.save("lost phone", building, tenants = 2)
-        backup.signIn("manager@example.com", "right")
+        backup.signIn("manager@diamondhouse.example", "right")
         assertEquals(BackupStep.Sample, step); assertEquals(1, backup.state.value.copies.size)
         backup.restore(1)
         assertEquals(listOf("Shop One", "Shop Two"), names())
@@ -142,14 +142,14 @@ class BackupTest {
     }
 
     @Test fun whenTheLoginEndsTheRecordsStay() = runBlocking {
-        realBuilding(); backup.signIn("manager@example.com", "right")
+        realBuilding(); backup.signIn("manager@diamondhouse.example", "right")
         server.loginEnded = true
         val restarted = phone(); repository.addRoom("B1")
         assertTrue(restarted.sync()); assertEquals(BackupStep.SignedOut, restarted.state.value.step)
-        assertEquals("Sign in again to keep backing up", restarted.state.value.problem)
+        assertEquals("Enter your licence code again to keep syncing", restarted.state.value.problem)
         assertEquals(listOf("Shop One", "Shop Two"), names())
         server.loginEnded = false
-        restarted.signIn("manager@example.com", "right"); assertEquals(BackupStep.Saved, restarted.state.value.step)
+        restarted.signIn("manager@diamondhouse.example", "right"); assertEquals(BackupStep.Saved, restarted.state.value.step)
         restarted.signOut(); assertEquals(BackupStep.SignedOut, restarted.state.value.step)
     }
 }

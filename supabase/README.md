@@ -10,7 +10,8 @@ The app keeps everything on the phone and works without internet. After each cha
 
 1. Create a project on [supabase.com](https://supabase.com). Choose a region in Europe, the closest to Rwanda with the free plan.
 2. **SQL Editor → New query:** paste `migrations/20261215000000_backups.sql` and press **Run**.
-3. **Authentication → Users → Add user → Create new user:** enter the manager's email and a strong password, and leave **Auto Confirm User** on.
+3. **Authentication → Users → Add user → Create new user:** the email is `manager@diamondhouse.example` (nothing is ever sent to it). The password is the **licence code**: make it about 16 random capital letters and numbers. Leave **Auto Confirm User** on.
+   The manager types only this code in the app. To change it later, set a new password for the same user.
 4. **Authentication → Sign In / Providers:** turn off **Allow new users to sign up**.
 5. Put the project's address and publishable key in `local.properties`, then build the app:
 

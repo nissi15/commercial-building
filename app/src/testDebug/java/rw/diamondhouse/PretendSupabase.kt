@@ -48,10 +48,10 @@ class PretendSupabase : AutoCloseable {
     @Synchronized private fun reply(path: String, body: String, allowed: Boolean): Pair<Int, String> {
         if (path.startsWith("/auth/v1/token")) {
             val b = JSONObject(body)
-            val ok = if ("refresh" in path) !loginEnded && b.getString("refresh_token") == "refresh-$tokens" else b.getString("password") == "right"
+            val ok = if ("refresh" in path) !loginEnded && b.getString("refresh_token") == "refresh-$tokens" else b.getString("password") in setOf("right", "RIGHT1")
             if (!ok) return 400 to """{"code":400,"error_code":"invalid_credentials","msg":"Invalid"}"""
             tokens++
-            return 200 to """{"access_token":"access-$tokens","refresh_token":"refresh-$tokens","expires_in":3600,"user":{"email":"manager@example.com"}}"""
+            return 200 to """{"access_token":"access-$tokens","refresh_token":"refresh-$tokens","expires_in":3600,"user":{"email":"manager@diamondhouse.example"}}"""
         }
         if (!allowed) return 401 to """{"message":"JWT expired"}"""
         return when {

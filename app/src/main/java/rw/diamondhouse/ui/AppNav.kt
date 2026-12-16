@@ -57,7 +57,7 @@ import rw.diamondhouse.ui.screens.AccountScreen
 import rw.diamondhouse.ui.screens.AgreementScreen
 import rw.diamondhouse.ui.screens.BackupScreen
 import rw.diamondhouse.ui.screens.RestoreScreen
-import rw.diamondhouse.ui.screens.SignInScreen
+import rw.diamondhouse.ui.screens.LicenceScreen
 import rw.diamondhouse.ui.screens.AgreementsScreen
 import rw.diamondhouse.ui.screens.ArchiveScreen
 import rw.diamondhouse.ui.screens.ChangeRentScreen
@@ -114,7 +114,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
     var welcomed by rememberSaveable { mutableStateOf(vm.settings.welcomed || online.step != BackupStep.SignedOut) }
     if (!welcomed) {
         val enter = { vm.settings.welcomed = true; welcomed = true }
-        SignInScreen(online.email, online.problem, {}, enter, { e, p, error, done -> vm.online(error, done) { signIn(e, p) } }, { justSignedIn = true; enter() })
+        LicenceScreen(online.problem, {}, enter, { code, error, done -> vm.online(error, done) { enterCode(code) } }, { justSignedIn = true; enter() })
         return
     }
     val nav = rememberNavController()
@@ -225,7 +225,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             }
             page(Routes.ACCOUNT) { _, _ -> AccountScreen(online, switch, { error, done -> vm.online(error, done) { signOut() } }, back, open) }
             page(Routes.SIGN_IN) { _, _ ->
-                SignInScreen(online.email, online.problem, back, null, { e, p, error, done -> vm.online(error, done) { signIn(e, p) } }) {
+                LicenceScreen(online.problem, back, null, { code, error, done -> vm.online(error, done) { enterCode(code) } }) {
                     back()
                     if (vm.backup.state.value.asks) open(Routes.BACKUP)
                 }

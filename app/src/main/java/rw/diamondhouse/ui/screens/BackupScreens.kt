@@ -16,8 +16,6 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
-import androidx.compose.ui.text.input.PasswordVisualTransformation
-import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import rw.diamondhouse.data.Backup
@@ -31,9 +29,7 @@ import rw.diamondhouse.ui.components.Glyph
 import rw.diamondhouse.ui.components.ListCard
 import rw.diamondhouse.ui.components.ListRow
 import rw.diamondhouse.ui.components.Note
-import rw.diamondhouse.ui.components.PillButton
 import rw.diamondhouse.ui.components.PrimaryButton
-import rw.diamondhouse.ui.components.RowDivider
 import rw.diamondhouse.ui.components.ScreenTitle
 import rw.diamondhouse.ui.components.SubPage
 import rw.diamondhouse.ui.components.SumRow
@@ -112,26 +108,21 @@ private class Work {
     }
 }
 
-/** The email and password form. [skip] is there only the first time the app is opened. */
+/** The licence code, typed once on each phone. [skip] is there only the first time the app is opened. */
 @Composable
-fun SignInScreen(
-    email: String, problem: String?, back: () -> Unit, skip: (() -> Unit)?,
-    signIn: (String, String, (String) -> Unit, () -> Unit) -> Unit, done: () -> Unit,
-) {
-    var typedEmail by rememberSaveable { mutableStateOf(email) }
-    // Not saved with the screen: a password must never be written to the phone.
-    var password by remember { mutableStateOf("") }
-    var show by remember { mutableStateOf(false) }
+fun LicenceScreen(problem: String?, back: () -> Unit, skip: (() -> Unit)?, enter: (String, (String) -> Unit, () -> Unit) -> Unit, done: () -> Unit) {
+    // Not saved with the screen: a code must never be written to the phone.
+    var code by remember { mutableStateOf("") }
     val work = remember { Work() }
     SubPage(
         back, showBack = skip == null,
         bottom = {
             (work.error ?: problem)?.let { Note(it, error = true) }
-            PrimaryButton(if (work.busy) "Signing in…" else "Sign in", {
-                if (typedEmail.isBlank() || password.isEmpty()) work.error = "Enter your email and password"
-                else work.start({ e, d -> signIn(typedEmail, password, e, d) }, done)
+            PrimaryButton(if (work.busy) "Checking…" else "Continue", {
+                if (code.isBlank()) work.error = "Enter your licence code"
+                else work.start({ e, d -> enter(code, e, d) }, done)
             }, icon = Lucide.ArrowRight)
-            if (skip != null) PrimaryButton("Use without online backup", skip, style = ButtonStyle.Alt)
+            if (skip != null) PrimaryButton("Use without a code", skip, style = ButtonStyle.Alt)
         },
     ) {
         if (skip != null) Column(
@@ -143,17 +134,10 @@ fun SignInScreen(
             Text("Diamond House", style = MaterialTheme.typography.headlineLarge)
             Text("Owner & manager", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(18.dp))
-        } else ScreenTitle("Sign in", "To keep an online backup")
-        FormCard {
-            TextRow(Lucide.UserRound, "Email", typedEmail, { typedEmail = it.trim(); work.error = null }, "you@example.com", KeyboardType.Email)
-            RowDivider()
-            TextRow(
-                Lucide.LockKeyhole, "Password", password, { password = it; work.error = null }, "Your password", KeyboardType.Password,
-                if (show) VisualTransformation.None else PasswordVisualTransformation(),
-            )
-        }
-        if (password.isNotEmpty()) PillButton(if (show) "Hide password" else "Show password", { show = !show })
-        Note("Your building stays on this phone and works without internet. Signing in also keeps a copy online, in case the phone is lost.")
+        } else ScreenTitle("Licence code")
+        // The password keyboard doesn't learn the code or offer it in other apps.
+        FormCard { TextRow(Lucide.LockKeyhole, "Licence code", code, { code = it.take(64); work.error = null }, "Type your code", KeyboardType.Password) }
+        Note("The code turns on sync, so your building is also saved online in case the phone is lost. Without it, the app works on this phone only.")
     }
 }
 
@@ -167,14 +151,14 @@ fun AccountScreen(
     SubPage(
         back,
         bottom = when {
-            state.step == BackupStep.SignedOut -> { { PrimaryButton("Sign in", { open(Routes.SIGN_IN) }, icon = Lucide.ArrowRight) } }
+            state.step == BackupStep.SignedOut -> { { PrimaryButton("Enter licence code", { open(Routes.SIGN_IN) }, icon = Lucide.ArrowRight) } }
             signedIn -> { {
                 work.error?.let { Note(it, error = true) }
                 if (sure) {
                     Note(if (state.step == BackupStep.Saved) "The building stays on this phone, but changes won't be synced." else "The last changes may not be online yet. They stay on this phone.")
-                    PrimaryButton("Yes, sign out", { work.start(signOut) { sure = false } }, style = ButtonStyle.Danger)
+                    PrimaryButton("Yes, remove it", { work.start(signOut) { sure = false } }, style = ButtonStyle.Danger)
                     PrimaryButton("Cancel", { sure = false }, style = ButtonStyle.Alt)
-                } else PrimaryButton("Sign out", { sure = true }, style = ButtonStyle.Alt)
+                } else PrimaryButton("Remove licence code", { sure = true }, style = ButtonStyle.Alt)
             } }
             else -> null
         },
@@ -184,7 +168,7 @@ fun AccountScreen(
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Glyph(Lucide.UserRound, 56.dp)
                 Text("Owner & manager", style = MaterialTheme.typography.headlineSmall)
-                Text(if (signedIn) state.email else "Not signed in", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                Text(if (!signedIn) "No licence code yet" else if (state.email == Backup.LICENCE_LOGIN) "Licence code entered" else state.email, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             }
         }
         SyncCard(state, switch, open)
