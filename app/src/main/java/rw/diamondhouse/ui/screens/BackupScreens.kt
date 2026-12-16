@@ -59,7 +59,8 @@ private fun CloudCopy.holds() = "${count(tenants, "tenant")} · ${count(payments
 
 /** The short label on Home, its colour and its icon. */
 fun BackupState.tag() = when (step) {
-    BackupStep.NotSetUp, BackupStep.SignedOut, BackupStep.Sample -> Triple("On this phone", TagTone.Neutral, Lucide.Smartphone)
+    BackupStep.Sample -> Triple("Sample", TagTone.Neutral, Lucide.Building2)
+    BackupStep.NotSetUp, BackupStep.SignedOut -> Triple("On this phone", TagTone.Neutral, Lucide.Smartphone)
     BackupStep.Waiting -> Triple("Not backed up", TagTone.Warn, Lucide.CloudOff)
     BackupStep.Saving -> Triple("Backing up", TagTone.Neutral, Lucide.Cloud)
     BackupStep.Saved -> Triple("Backed up", TagTone.Good, Lucide.Check)
@@ -169,7 +170,7 @@ private fun BackupState.explained() = when (step) {
     BackupStep.SignedOut -> "Everything is kept on this phone only. If it is lost, the records are lost too."
     BackupStep.Sample ->
         if (copies.isEmpty()) "The made-up building is never sent. Import your tenants to start backing up."
-        else "Your own building is in your online backup. Get it to use it on this phone."
+        else "This building is made up, so changes to it are never sent. Your own building is in your online backup."
     BackupStep.Waiting -> "Your changes are safe on this phone. They are sent by themselves when there is internet."
     BackupStep.Saving -> "Sending a copy of the building."
     BackupStep.Saved -> "A copy is sent by itself after every change."
