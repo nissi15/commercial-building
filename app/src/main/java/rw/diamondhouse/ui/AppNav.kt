@@ -71,6 +71,7 @@ import rw.diamondhouse.ui.screens.ImportScreen
 import rw.diamondhouse.ui.screens.MoneyScreen
 import rw.diamondhouse.ui.screens.MonthScreen
 import rw.diamondhouse.ui.screens.MoreScreen
+import rw.diamondhouse.ui.screens.asks
 import rw.diamondhouse.ui.screens.NewRoomScreen
 import rw.diamondhouse.ui.screens.NewTenantScreen
 import rw.diamondhouse.ui.screens.RenewScreen
@@ -121,9 +122,10 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
     val current = entry?.destination?.route
     val open: (String) -> Unit = { route -> nav.navigate(route) }
     val back: () -> Unit = { nav.popBackStack() }
+    val switch: (Boolean) -> Unit = { on -> vm.online({}, {}) { switch(on) } }
     // A new phone goes straight to the building waiting online.
     LaunchedEffect(justSignedIn) {
-        if (justSignedIn && online.copies.isNotEmpty() && online.step != BackupStep.Saved) open(Routes.BACKUP)
+        if (justSignedIn && vm.backup.state.value.asks) open(Routes.BACKUP)
         justSignedIn = false
     }
 
@@ -139,7 +141,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             page(Routes.HOME) { b, _ -> HomeScreen(b, online, open) }
             page(Routes.TENANTS) { b, _ -> TenantsScreen(b, open) }
             page(Routes.MONEY) { b, _ -> MoneyScreen(b, open) }
-            page(Routes.MORE) { b, _ -> MoreScreen(b, open) }
+            page(Routes.MORE) { b, _ -> MoreScreen(b, online, switch, open) }
 
             page(Routes.PICK) { b, _ -> PickTenantScreen(b, back, open) }
             page(Routes.PAY, number("id")) { b, a ->
@@ -221,17 +223,15 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                 if (read == null) LaunchedEffect(Unit) { back() }
                 else ImportReviewScreen(b, read, sample, vm::changeImportRow, vm.save, back, toTenants)
             }
-            page(Routes.ACCOUNT) { _, _ -> AccountScreen(online, { error, done -> vm.online(error, done) { signOut() } }, back, open) }
+            page(Routes.ACCOUNT) { _, _ -> AccountScreen(online, switch, { error, done -> vm.online(error, done) { signOut() } }, back, open) }
             page(Routes.SIGN_IN) { _, _ ->
                 SignInScreen(online.email, online.problem, back, null, { e, p, error, done -> vm.online(error, done) { signIn(e, p) } }) {
-                    nav.navigate(Routes.BACKUP) { popUpTo(Routes.HOME) }
+                    back()
+                    if (vm.backup.state.value.asks) open(Routes.BACKUP)
                 }
             }
             page(Routes.BACKUP) { _, _ ->
-                BackupScreen(
-                    online, vm.backup.device, { error, done -> vm.online(error, done) { sync(lookOnline = true) } },
-                    { error, done -> vm.online(error, done) { keepThisPhone() } }, back, open,
-                )
+                BackupScreen(online, vm.backup.device, { error, done -> vm.online(error, done) { keepThisPhone() } }, back, open)
             }
             page(Routes.RESTORE, number("id")) { _, a ->
                 RestoreScreen(online, a.getLong("id"), { revision, error, done -> vm.online(error, done) { restore(revision) } }, back) {

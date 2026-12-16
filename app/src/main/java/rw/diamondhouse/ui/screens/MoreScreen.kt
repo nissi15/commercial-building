@@ -11,6 +11,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import rw.diamondhouse.data.BackupState
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.Routes
 import rw.diamondhouse.ui.components.CircleButton
@@ -20,7 +21,7 @@ import rw.diamondhouse.ui.components.ListRow
 private data class Entry(val title: String, val icon: ImageVector, val value: String? = null, val subtitle: String? = null)
 
 @Composable
-fun MoreScreen(books: Books, open: (String) -> Unit) {
+fun MoreScreen(books: Books, backup: BackupState, switch: (Boolean) -> Unit, open: (String) -> Unit) {
     TabPage {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("More", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
@@ -42,7 +43,8 @@ fun MoreScreen(books: Books, open: (String) -> Unit) {
             Entry("Activity history", Lucide.History),
             Entry("Import tenants", Lucide.FileInput),
         ), open)
-        ListCard(listOf(Entry("Online backup", Lucide.Cloud), Entry("Settings", Lucide.Settings))) { e ->
+        SyncCard(backup, switch, open)
+        ListCard(listOf(Entry("Settings", Lucide.Settings))) { e ->
             ListRow(e.title, e.subtitle, e.icon, onClick = { open(route(e.title)) }, chevron = true)
         }
     }
@@ -63,6 +65,5 @@ private fun route(title: String) = when (title) {
     "Rooms" -> Routes.rooms()
     "Agreements" -> Routes.AGREEMENTS
     "Import tenants" -> Routes.IMPORT
-    "Online backup" -> Routes.BACKUP
     else -> Routes.soon(title)
 }

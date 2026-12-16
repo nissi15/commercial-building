@@ -1,18 +1,23 @@
 package rw.diamondhouse
 
+import androidx.compose.ui.test.hasClickAction
 import androidx.compose.ui.test.hasContentDescription
+import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import androidx.work.Configuration
 import androidx.work.WorkManager
 import kotlinx.coroutines.runBlocking
 import org.junit.AfterClass
+import org.junit.Assert.assertEquals
 import org.junit.BeforeClass
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
+import rw.diamondhouse.data.BackupStep
 
 /** Signing in and using the online backup through the screens. */
 @RunWith(RobolectricTestRunner::class)
@@ -40,16 +45,23 @@ class BackupFlowTest : WholeApp() {
         app.onAllNodes(hasContentDescription("Password"))[0].performTextInput("x")
         tap("Show password"); tap("Hide password")
         app.onAllNodes(hasContentDescription("Password"))[0].performTextClearance(); type("Password", "right"); tap("Sign in")
-        see("Online backup"); see("Copies kept online"); shot("52-sample-with-copy")
-        tap("Get my building"); see("Use this copy?"); shot("53-use-copy"); tap("Yes, use this copy")
-        see("Backed up"); shot("54-home-backed-up")
-        tap("Backed up"); see("Up to date"); shot("55-backup"); tapIcon("Back")
-        tapIcon("Manager account"); see("manager@example.com"); shot("56-account")
+        see("Get my building"); shot("52-sample-with-copy")
+        app.onNode(hasText("Get my building") and hasClickAction()).performClick()
+        see("Use this copy?"); shot("53-use-copy"); tap("Yes, use this copy")
+        see("Synced"); shot("54-home-synced")
+        tapIcon("More"); see("Sync"); shot("55-more-synced")
+        val before = server.saved.last().revision
+        tap("Sync"); see("Off. Kept on this phone only"); shot("55b-more-off")
+        runBlocking { house.repository.addRoom("Z1"); house.backup.sync(lookOnline = true) }
+        assertEquals(before, server.saved.last().revision)
+        tap("Sync"); app.waitUntil(10_000) { server.saved.last().revision == before + 1 }
+        tapIcon("Account"); see("manager@example.com"); see("Older copies"); shot("56-account")
         server.save("other phone", server.saved.last().data)
-        tap("Online backup"); tap("Back up now"); see("Which building is right?"); shot("57-choose")
-        tap("Keep this phone's building")
-        try { see("Up to date") } catch (e: Throwable) { throw AssertionError("${house.backup.state.value} ${server.faults}", e) }
-        tapIcon("Back"); tap("Sign out")
+        runBlocking { house.backup.sync(lookOnline = true) }
+        tap("Which building is right?"); see("Keep this phone's building"); shot("57-choose")
+        tap("Keep this phone's building"); see("Sign out")
+        try { app.waitUntil(10_000) { house.backup.state.value.step == BackupStep.Saved } } catch (e: Throwable) { throw AssertionError("${house.backup.state.value} ${server.faults}", e) }
+        tap("Sign out")
         tap("Yes, sign out"); see("Not signed in")
     }
 }

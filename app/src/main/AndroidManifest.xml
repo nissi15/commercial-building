@@ -2,6 +2,7 @@
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
     <!-- Only for the online backup. -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
     <!-- Lets Android 11 and later hand reminders straight to WhatsApp. -->
     <queries>
         <package android:name="com.whatsapp" />

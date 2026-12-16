@@ -20,6 +20,7 @@ import androidx.compose.ui.text.input.PasswordVisualTransformation
 import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
+import rw.diamondhouse.data.Backup
 import rw.diamondhouse.data.BackupState
 import rw.diamondhouse.data.BackupStep
 import rw.diamondhouse.data.CloudCopy
@@ -34,9 +35,9 @@ import rw.diamondhouse.ui.components.PillButton
 import rw.diamondhouse.ui.components.PrimaryButton
 import rw.diamondhouse.ui.components.RowDivider
 import rw.diamondhouse.ui.components.ScreenTitle
-import rw.diamondhouse.ui.components.SectionLabel
 import rw.diamondhouse.ui.components.SubPage
 import rw.diamondhouse.ui.components.SumRow
+import rw.diamondhouse.ui.components.SwitchRow
 import rw.diamondhouse.ui.components.TagTone
 import rw.diamondhouse.ui.components.TextRow
 import rw.diamondhouse.ui.components.dateText
@@ -60,11 +61,44 @@ private fun CloudCopy.holds() = "${count(tenants, "tenant")} · ${count(payments
 /** The short label on Home, its colour and its icon. */
 fun BackupState.tag() = when (step) {
     BackupStep.Sample -> Triple("Sample", TagTone.Neutral, Lucide.Building2)
-    BackupStep.NotSetUp, BackupStep.SignedOut -> Triple("On this phone", TagTone.Neutral, Lucide.Smartphone)
-    BackupStep.Waiting -> Triple("Not backed up", TagTone.Warn, Lucide.CloudOff)
-    BackupStep.Saving -> Triple("Backing up", TagTone.Neutral, Lucide.Cloud)
-    BackupStep.Saved -> Triple("Backed up", TagTone.Good, Lucide.Check)
+    BackupStep.NotSetUp, BackupStep.SignedOut, BackupStep.Off -> Triple("Sync off", TagTone.Neutral, Lucide.CloudOff)
+    BackupStep.Waiting -> Triple("Not synced", TagTone.Warn, Lucide.CloudOff)
+    BackupStep.Saving -> Triple("Syncing", TagTone.Neutral, Lucide.Cloud)
+    BackupStep.Saved -> Triple("Synced", TagTone.Good, Lucide.Check)
     BackupStep.Choose -> Triple("Needs you", TagTone.Warn, Lucide.CircleAlert)
+}
+
+/** True when only the manager can say which building to use. */
+val BackupState.asks get() = step == BackupStep.Choose || step == BackupStep.Sample && copies.isNotEmpty()
+
+/** The sync switch. Nothing else is needed day to day; a second row appears only when there is something to decide. */
+@Composable
+fun SyncCard(state: BackupState, switch: (Boolean) -> Unit, open: (String) -> Unit) {
+    val signedIn = state.step != BackupStep.NotSetUp && state.step != BackupStep.SignedOut
+    ListCard(if (state.asks) listOf(false, true) else listOf(false)) { ask ->
+        if (ask) ListRow(
+            if (state.step == BackupStep.Sample || state.phoneIsEmpty) "Get my building" else "Which building is right?",
+            "Saved online ${state.copies.firstOrNull()?.let { momentText(it.savedAt) }.orEmpty()}", Lucide.CircleAlert, onClick = { open(Routes.BACKUP) }, chevron = true,
+        ) else SwitchRow("Sync", state.headline(), Lucide.Cloud, signedIn && state.step != BackupStep.Off) { on ->
+            when {
+                state.step == BackupStep.NotSetUp -> Unit
+                signedIn -> switch(on)
+                else -> open(Routes.SIGN_IN)
+            }
+        }
+    }
+    // "No internet" is already said in the row, and it puts itself right.
+    state.problem?.takeIf { it != Backup.NO_INTERNET }?.let { Note(it, error = true) }
+}
+
+private fun BackupState.headline() = when (step) {
+    BackupStep.NotSetUp -> "Not set up yet"
+    BackupStep.SignedOut, BackupStep.Off -> "Off. Kept on this phone only"
+    BackupStep.Sample -> "The sample building is not sent"
+    BackupStep.Waiting -> if (problem == Backup.NO_INTERNET) "Waiting for internet" else "Not synced yet"
+    BackupStep.Saving -> "Syncing…"
+    BackupStep.Saved -> savedAt?.let { "Synced · ${momentText(it)}" } ?: "Synced"
+    BackupStep.Choose -> "Stopped until you choose"
 }
 
 /** Says when something is being done, and stops a second tap. */
@@ -124,7 +158,9 @@ fun SignInScreen(
 }
 
 @Composable
-fun AccountScreen(state: BackupState, signOut: ((String) -> Unit, () -> Unit) -> Unit, back: () -> Unit, open: (String) -> Unit) {
+fun AccountScreen(
+    state: BackupState, switch: (Boolean) -> Unit, signOut: ((String) -> Unit, () -> Unit) -> Unit, back: () -> Unit, open: (String) -> Unit,
+) {
     val work = remember { Work() }
     var sure by rememberSaveable { mutableStateOf(false) }
     val signedIn = state.step != BackupStep.NotSetUp && state.step != BackupStep.SignedOut
@@ -135,7 +171,7 @@ fun AccountScreen(state: BackupState, signOut: ((String) -> Unit, () -> Unit) ->
             signedIn -> { {
                 work.error?.let { Note(it, error = true) }
                 if (sure) {
-                    Note(if (state.step == BackupStep.Saved) "The building stays on this phone, but changes won't be backed up." else "The last changes are not backed up yet. They stay on this phone.")
+                    Note(if (state.step == BackupStep.Saved) "The building stays on this phone, but changes won't be synced." else "The last changes may not be online yet. They stay on this phone.")
                     PrimaryButton("Yes, sign out", { work.start(signOut) { sure = false } }, style = ButtonStyle.Danger)
                     PrimaryButton("Cancel", { sure = false }, style = ButtonStyle.Alt)
                 } else PrimaryButton("Sign out", { sure = true }, style = ButtonStyle.Alt)
@@ -151,75 +187,41 @@ fun AccountScreen(state: BackupState, signOut: ((String) -> Unit, () -> Unit) ->
                 Text(if (signedIn) state.email else "Not signed in", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             }
         }
-        ListCard(listOf(Unit)) { ListRow("Online backup", state.headline(), Lucide.Cloud, onClick = { open(Routes.BACKUP) }, chevron = true) }
+        SyncCard(state, switch, open)
+        if (!state.asks && state.step != BackupStep.Off && state.copies.isNotEmpty()) ListCard(listOf(Unit)) {
+            ListRow("Older copies", "Go back to an earlier day", Lucide.History, onClick = { open(Routes.BACKUP) }, chevron = true)
+        }
     }
 }
 
-private fun BackupState.headline() = when (step) {
-    BackupStep.NotSetUp -> "Not set up yet"
-    BackupStep.SignedOut -> "Off"
-    BackupStep.Sample -> "Sample building"
-    BackupStep.Waiting -> "Not backed up yet"
-    BackupStep.Saving -> "Backing up…"
-    BackupStep.Saved -> "Up to date"
-    BackupStep.Choose -> "Which building is right?"
-}
-
-private fun BackupState.explained() = when (step) {
-    BackupStep.NotSetUp -> "This version of the app has no online backup. Everything is kept on this phone only."
-    BackupStep.SignedOut -> "Everything is kept on this phone only. If it is lost, the records are lost too."
-    BackupStep.Sample ->
-        if (copies.isEmpty()) "The made-up building is never sent. Import your tenants to start backing up."
-        else "This building is made up, so changes to it are never sent. Your own building is in your online backup."
-    BackupStep.Waiting -> "Your changes are safe on this phone. They are sent by themselves when there is internet."
-    BackupStep.Saving -> "Sending a copy of the building."
-    BackupStep.Saved -> "A copy is sent by itself after every change."
-    BackupStep.Choose ->
-        if (phoneIsEmpty) "There is a building in your online backup. Get it to use it on this phone."
-        else "The online copy was not made from what is on this phone. Backing up has stopped until you choose one. The other is kept in the list."
-}
-
+/** The copies kept online. It also asks which building to use, when only the manager can say. */
 @Composable
 fun BackupScreen(
-    state: BackupState, device: String, syncNow: ((String) -> Unit, () -> Unit) -> Unit, keepPhone: ((String) -> Unit, () -> Unit) -> Unit,
-    back: () -> Unit, open: (String) -> Unit,
+    state: BackupState, device: String, keepPhone: ((String) -> Unit, () -> Unit) -> Unit, back: () -> Unit, open: (String) -> Unit,
 ) {
     val work = remember { Work() }
     val newest = state.copies.firstOrNull()
+    val fresh = state.step == BackupStep.Sample || state.phoneIsEmpty
     SubPage(
         back,
-        bottom = when (state.step) {
-            BackupStep.NotSetUp -> null
-            BackupStep.SignedOut -> { { PrimaryButton("Sign in", { open(Routes.SIGN_IN) }, icon = Lucide.ArrowRight) } }
-            BackupStep.Choose -> { {
-                work.error?.let { Note(it, error = true) }
-                if (newest != null) PrimaryButton(if (state.phoneIsEmpty) "Get my building" else "Use the online copy", { open(Routes.restore(newest.revision)) }, icon = Lucide.Cloud)
-                if (!state.phoneIsEmpty) PrimaryButton(if (work.busy) "Saving…" else "Keep this phone's building", { work.start(keepPhone) {} }, icon = Lucide.Smartphone, style = ButtonStyle.Alt)
-            } }
-            BackupStep.Sample -> if (newest == null) null else { { PrimaryButton("Get my building", { open(Routes.restore(newest.revision)) }, icon = Lucide.Cloud) } }
-            else -> { { PrimaryButton(if (work.busy) "Backing up…" else "Back up now", { work.start(syncNow) {} }, icon = Lucide.RefreshCw) } }
-        },
+        bottom = if (!state.asks) null else { {
+            work.error?.let { Note(it, error = true) }
+            if (newest != null) PrimaryButton(if (fresh) "Get my building" else "Use the online copy", { open(Routes.restore(newest.revision)) }, icon = Lucide.Cloud)
+            if (!fresh) PrimaryButton(if (work.busy) "Saving…" else "Keep this phone's building", { work.start(keepPhone, back) }, icon = Lucide.Smartphone, style = ButtonStyle.Alt)
+        } },
     ) {
-        ScreenTitle("Online backup", state.email.takeIf { it.isNotEmpty() && state.step != BackupStep.SignedOut })
-        DhCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Glyph(state.tag().third, 56.dp)
-                Text(state.headline(), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
-                Text(state.explained(), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
-            }
-            state.savedAt?.let { RowDivider(); SumRow("Last backup", momentText(it)) }
+        ScreenTitle(if (!state.asks) "Older copies" else if (fresh) "Get my building" else "Which building is right?")
+        if (state.asks) Note(
+            if (fresh) "Your building is saved online. Get it to use it on this phone."
+            else "The online copy was not made from what is on this phone. Choose one. The other is kept in this list.",
+        )
+        ListCard(state.copies, "No copies online yet") { c ->
+            ListRow(
+                momentText(c.savedAt), c.holds() + if (c.device != device) " · other phone" else "", Lucide.History,
+                onClick = { open(Routes.restore(c.revision)) }, chevron = true,
+            )
         }
-        state.problem?.let { Note(it, error = true) }
-        if (state.copies.isNotEmpty()) {
-            SectionLabel("Copies kept online")
-            ListCard(state.copies) { c ->
-                ListRow(
-                    momentText(c.savedAt), c.holds() + if (c.device != device) " · other phone" else "", Lucide.History,
-                    onClick = { open(Routes.restore(c.revision)) }, chevron = true,
-                )
-            }
-            Note("The last copy of each day is kept for 60 days, then the last of each month. Tap one to go back to it.")
-        }
+        Note("The last copy of each day is kept for 60 days, then the last of each month. Tap one to go back to it.")
     }
 }
 

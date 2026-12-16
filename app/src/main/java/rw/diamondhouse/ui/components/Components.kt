@@ -18,6 +18,7 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.DropdownMenu
@@ -25,6 +26,8 @@ import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Switch
+import androidx.compose.material3.SwitchDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -37,6 +40,7 @@ import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
@@ -237,6 +241,22 @@ fun ListRow(
         }
         trailing()
         if (chevron) Icon(Lucide.ChevronRight, null, tint = Dh.Muted, modifier = Modifier.size(20.dp))
+    }
+}
+
+/** A row with a switch, green when on. The whole row can be tapped. */
+@Composable
+fun SwitchRow(title: String, subtitle: String, icon: ImageVector, on: Boolean, change: (Boolean) -> Unit) {
+    Box(Modifier.toggleable(on, role = Role.Switch, onValueChange = change)) {
+        ListRow(title, subtitle, icon) {
+            Switch(
+                on, null,
+                colors = SwitchDefaults.colors(
+                    checkedTrackColor = Dh.Good, checkedThumbColor = Color.White,
+                    uncheckedTrackColor = Dh.Alt, uncheckedThumbColor = Color.White, uncheckedBorderColor = Dh.Alt,
+                ),
+            )
+        }
     }
 }
 

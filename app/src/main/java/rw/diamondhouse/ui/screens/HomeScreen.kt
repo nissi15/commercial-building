@@ -58,7 +58,8 @@ fun HomeScreen(books: Books, backup: BackupState, open: (String) -> Unit) {
                     Icon(Lucide.ChevronDown, null, modifier = Modifier.size(18.dp))
                 }
                 val (text, tone, icon) = backup.tag()
-                Box(Modifier.pressable { open(Routes.BACKUP) }) { Tag(text, tone, icon) }
+                // Only a label, unless the manager has to choose a building.
+                Box(if (backup.asks) Modifier.pressable { open(Routes.BACKUP) } else Modifier) { Tag(text, tone, icon) }
             }
             Spacer(Modifier.height(22.dp))
             Money(month.received)

@@ -1,6 +1,9 @@
 package rw.diamondhouse.data
 
 import android.content.Context
+import android.net.ConnectivityManager
+import android.net.Network
+import android.net.NetworkCapabilities
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
@@ -23,6 +26,8 @@ enum class BackupStep {
     /** This build has no Supabase address. */
     NotSetUp,
     SignedOut,
+    /** Signed in, but the manager switched it off. */
+    Off,
     /** The made-up building is never sent. */
     Sample,
     /** Changes on this phone are not online yet. */
@@ -52,7 +57,7 @@ data class BackupState(
  * even if the app has been closed.
  */
 class Backup(
-    context: Context, private val repository: Repository, private val settings: Settings,
+    private val context: Context, private val repository: Repository, private val settings: Settings,
     private val cloud: Cloud, private val scope: CoroutineScope, private val later: (Boolean) -> Unit,
 ) {
     private val prefs = context.getSharedPreferences("backup", Context.MODE_PRIVATE)
@@ -63,13 +68,14 @@ class Backup(
     val device: String = prefs.getString("device", null) ?: UUID.randomUUID().toString().also { prefs.edit().putString("device", it).commit() }
     private val email get() = prefs.getString("email", "").orEmpty()
     private val signedIn get() = prefs.contains("refresh")
+    private val off get() = prefs.getBoolean("off", false)
     /** The newest online revision this phone has seen and agreed with. */
     private val revision get() = prefs.getLong("revision", 0)
     private val savedDigest get() = prefs.getString("digest", "")
     private val savedAt get() = prefs.getLong("savedAt", 0).takeIf { it > 0 }?.let(Instant::ofEpochMilli)
     private var lastLook: Instant = Instant.EPOCH
 
-    private val current = MutableStateFlow(BackupState(if (!cloud.isSetUp) BackupStep.NotSetUp else if (signedIn) BackupStep.Waiting else BackupStep.SignedOut, email, savedAt = savedAt))
+    private val current = MutableStateFlow(BackupState(if (!cloud.isSetUp) BackupStep.NotSetUp else if (!signedIn) BackupStep.SignedOut else if (off) BackupStep.Off else BackupStep.Waiting, email, savedAt = savedAt))
     val state: StateFlow<BackupState> = current
 
     /** Watches for changes. Several in a row are sent together. */
@@ -77,8 +83,22 @@ class Backup(
     fun start() {
         if (!cloud.isSetUp) return
         scope.launch {
-            repository.changes.onEach { if (signedIn && !settings.sampleMode.value) later(true) }.debounce(2_000).collect { sync() }
+            repository.changes.onEach { if (signedIn && !off && !settings.sampleMode.value) later(true) }.debounce(2_000).collect { sync() }
         }
+        // Back online with the app open: send at once instead of waiting for Android's next try.
+        context.getSystemService(ConnectivityManager::class.java).registerDefaultNetworkCallback(object : ConnectivityManager.NetworkCallback() {
+            override fun onCapabilitiesChanged(network: Network, capabilities: NetworkCapabilities) {
+                if (capabilities.hasCapability(NetworkCapabilities.NET_CAPABILITY_VALIDATED) && current.value.step == BackupStep.Waiting) scope.launch { sync() }
+            }
+        })
+    }
+
+    /** The switch. Off keeps the login and the online copies, and sends nothing. */
+    suspend fun switch(on: Boolean) {
+        prefs.edit().putBoolean("off", !on).commit()
+        current.update { it.copy(step = if (on) BackupStep.Waiting else BackupStep.Off, problem = null) }
+        // A copy already on its way finishes first, and must not turn the switch back on.
+        if (on) sync(lookOnline = true) else oneAtATime.withLock { if (signedIn && off) current.update { it.copy(step = BackupStep.Off, problem = null) } }
     }
 
     /** Returns false if it should be tried again when there is internet. */
@@ -144,6 +164,7 @@ class Backup(
             }
             // Another account has its own copies, so nothing this phone remembers applies to it.
             if (new.email != this.email) prefs.edit().remove("revision").remove("digest").remove("savedAt").commit()
+            prefs.edit().remove("off").commit()
             remember(new)
             current.value = BackupState(BackupStep.Waiting, new.email, savedAt = savedAt)
         }
@@ -202,7 +223,7 @@ class Backup(
     }
 
     private suspend fun guarded(work: suspend (String) -> Unit): Boolean = oneAtATime.withLock {
-        if (!cloud.isSetUp || !signedIn) return true
+        if (!cloud.isSetUp || !signedIn || off) return true
         withContext(Dispatchers.IO) {
             try {
                 work(access())
@@ -256,9 +277,9 @@ class Backup(
         return if (e.status == 429) "Too many tries. Wait a few minutes" else "The online backup has a problem (${e.status}). It will try again"
     }
 
-    private companion object {
-        const val CHANGED = "CHANGED_ELSEWHERE"
+    companion object {
+        private const val CHANGED = "CHANGED_ELSEWHERE"
         const val NO_INTERNET = "Can't reach the online backup. Check the internet"
-        const val SIGN_IN_AGAIN = "Sign in again to keep backing up"
+        private const val SIGN_IN_AGAIN = "Sign in again to keep backing up"
     }
 }
