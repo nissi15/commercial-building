@@ -205,6 +205,21 @@ fun TextRow(
     }
 }
 
+/** A form field with room for a few sentences. */
+@Composable
+fun LongTextRow(label: String, value: String, onChange: (String) -> Unit, hint: String) {
+    Column(Modifier.fillMaxWidth().padding(vertical = 14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(label, style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight(540)))
+        Box(Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).background(Dh.Canvas).heightIn(min = 110.dp).padding(13.dp)) {
+            if (value.isEmpty()) Text(hint, style = MaterialTheme.typography.bodyLarge, color = Dh.Muted)
+            BasicTextField(
+                value, onChange, Modifier.fillMaxWidth().heightIn(min = 84.dp).semantics { contentDescription = label },
+                textStyle = MaterialTheme.typography.bodyLarge, keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Sentences),
+            )
+        }
+    }
+}
+
 /** A form line for a phone number, checked while it is typed. */
 @Composable
 fun PhoneRow(label: String, value: String, hint: String, onChange: (String) -> Unit) {

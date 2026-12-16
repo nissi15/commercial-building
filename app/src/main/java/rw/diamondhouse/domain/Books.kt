@@ -2,8 +2,10 @@ package rw.diamondhouse.domain
 
 import rw.diamondhouse.data.db.AgreementEntity
 import rw.diamondhouse.data.db.AgreementRoomEntity
+import rw.diamondhouse.data.db.AuditEntity
 import rw.diamondhouse.data.db.Channel
 import rw.diamondhouse.data.db.ClosedMonthEntity
+import rw.diamondhouse.data.db.DocumentEntity
 import rw.diamondhouse.data.db.ExpenseEntity
 import rw.diamondhouse.data.db.PaymentEntity
 import rw.diamondhouse.data.db.RentChangeEntity
@@ -28,6 +30,10 @@ data class Records(
     val expenses: List<ExpenseEntity> = emptyList(),
     val repairs: List<RepairEntity> = emptyList(),
     val closedMonths: List<ClosedMonthEntity> = emptyList(),
+    /** Newest first. */
+    val audit: List<AuditEntity> = emptyList(),
+    /** Newest first. */
+    val documents: List<DocumentEntity> = emptyList(),
 )
 
 data class TenantRow(
@@ -239,6 +245,20 @@ class Books(
     }
 
     fun paymentsIn(month: YearMonth) = payments.filter { YearMonth.from(it.receivedOn) == month && !it.reversed }
+    fun expense(id: Long): ExpenseEntity? = expenses.firstOrNull { it.id == id }
+    /** The cost recorded for a repair. */
+    fun costOf(repairId: Long): ExpenseEntity? = expenses.firstOrNull { it.repairId == repairId }
+    /** Open repairs first, the most urgent on top. */
+    val repairs: List<RepairEntity> by lazy {
+        records.repairs.sortedWith(
+            compareBy<RepairEntity> { it.status == RepairStatus.Complete }.thenByDescending { if (it.status == RepairStatus.Complete) null else it.priority }
+                .thenByDescending { it.completedOn ?: it.reportedOn }.thenByDescending { it.id },
+        )
+    }
+    fun repair(id: Long): RepairEntity? = records.repairs.firstOrNull { it.id == id }
+    /** Newest first. */
+    val history: List<AuditEntity> get() = records.audit
+    val documents: List<DocumentEntity> get() = records.documents
     fun expensesIn(month: YearMonth) = expenses.filter { YearMonth.from(it.spentOn) == month }.sortedBy { it.spentOn }
 
     companion object {
@@ -271,6 +291,7 @@ class Books(
             val first = listOfNotNull(
                 r.agreements.minOfOrNull { YearMonth.from(it.start) },
                 r.payments.minOfOrNull { YearMonth.from(it.receivedOn) },
+                r.expenses.minOfOrNull { YearMonth.from(it.spentOn) },
             ).minOrNull()?.coerceAtMost(current) ?: current
             val monthList = generateSequence(first) { it.plusMonths(1) }.takeWhile { it <= current }.toList()
             val closed = r.closedMonths.map { it.month }.toSet()

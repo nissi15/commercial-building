@@ -12,7 +12,7 @@ object Routes {
 
     const val PICK = "pick"
     const val DUE = "due"
-    const val STATUS = "status"
+    const val STATUS = "status?month={month}"
 
     // Patterns, as registered in the NavHost.
     const val PAY = "pay/{id}"
@@ -23,12 +23,11 @@ object Routes {
     const val STATEMENT = "statement/{id}"
     const val RECEIPTS = "receipts?tenant={tenant}&month={month}"
     const val REMINDERS = "reminders?tenant={tenant}"
-    const val SOON = "screen/{title}"
     const val NEW_TENANT = "newTenant?room={room}"
     const val DETAILS = "details/{id}"
     const val EDIT_TENANT = "editTenant/{id}"
     const val ARCHIVE = "archive/{id}"
-    const val AGREEMENTS = "agreements"
+    const val AGREEMENTS = "agreements?archived={archived}"
     const val AGREEMENT = "agreement/{id}"
     const val CHANGE_RENT = "changeRent/{id}"
     const val RENEW = "renew/{id}"
@@ -44,6 +43,20 @@ object Routes {
     const val BACKUP = "backup"
     const val RESTORE = "restore/{id}"
     const val IMPORT_REVIEW = "importReview"
+    const val EXPENSES = "expenses?month={month}"
+    const val EXPENSE = "expense/{id}"
+    const val EDIT_EXPENSE = "editExpense?id={id}"
+    const val REPAIRS = "repairs"
+    const val REPAIR = "repair/{id}"
+    const val EDIT_REPAIR = "editRepair?id={id}&room={room}"
+    const val DOCUMENTS = "documents?tenant={tenant}"
+    const val DOCUMENT = "document/{id}"
+    const val ADD_DOCUMENT = "addDocument?tenant={tenant}"
+    const val HISTORY = "history"
+    const val CHANGE = "change/{id}"
+    const val SETTINGS = "settings"
+    const val PERIOD = "period"
+    const val COMPARE = "compare"
 
     fun pay(tenantId: Long) = "pay/$tenantId"
     fun saved(paymentId: Long) = "saved/$paymentId"
@@ -67,6 +80,16 @@ object Routes {
     fun room(code: String) = "room/" + Uri.encode(code)
     fun month(month: YearMonth) = "month/$month"
     fun restore(revision: Long) = "restore/$revision"
-    /** A screen that is not built yet. */
-    fun soon(title: String) = "screen/" + Uri.encode(title)
+    fun status(month: YearMonth? = null) = "status?month=${month ?: ""}"
+    fun agreements(archived: Boolean = false) = "agreements?archived=$archived"
+    fun expenses(month: YearMonth? = null) = "expenses?month=${month ?: ""}"
+    fun expense(id: Long) = "expense/$id"
+    /** Without an id it adds a new one. */
+    fun editExpense(id: Long? = null) = "editExpense?id=${id ?: -1}"
+    fun repair(id: Long) = "repair/$id"
+    fun editRepair(id: Long? = null, room: String = "") = "editRepair?id=${id ?: -1}&room=" + Uri.encode(room)
+    fun documents(tenantId: Long? = null) = "documents?tenant=${tenantId ?: -1}"
+    fun document(id: Long) = "document/$id"
+    fun addDocument(tenantId: Long? = null) = "addDocument?tenant=${tenantId ?: -1}"
+    fun change(id: Long) = "change/$id"
 }

@@ -18,10 +18,13 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import rw.diamondhouse.DiamondHouseApplication
 import rw.diamondhouse.data.Backup
+import rw.diamondhouse.data.DocumentFiles
 import rw.diamondhouse.data.EntryRefused
 import rw.diamondhouse.data.Repository
 import rw.diamondhouse.data.Settings
 import rw.diamondhouse.data.WordFile
+import rw.diamondhouse.data.db.DocumentEntity
+import rw.diamondhouse.data.db.DocumentKind
 import rw.diamondhouse.data.db.PayMethod
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.domain.ImportRow
@@ -40,6 +43,9 @@ data class PaymentDraft(
     val applyFrom: YearMonth?,
 )
 
+/** What the manager chose on Add document. */
+data class DocumentDraft(val file: Uri, val name: String, val kind: DocumentKind, val tenantId: Long?)
+
 /** Saves something, then calls onDone, or shows why it was refused. */
 typealias Save = (onError: (String) -> Unit, onDone: () -> Unit, change: suspend Repository.() -> Unit) -> Unit
 
@@ -47,7 +53,7 @@ typealias Save = (onError: (String) -> Unit, onDone: () -> Unit, change: suspend
 data class ImportSource(val file: Uri, val companyFirst: Boolean, val start: LocalDate, val end: LocalDate)
 
 class BooksViewModel(
-    private val repository: Repository, val settings: Settings, private val files: ContentResolver, val backup: Backup,
+    private val repository: Repository, val settings: Settings, private val files: ContentResolver, val backup: Backup, val documents: DocumentFiles,
 ) : ViewModel() {
     /** Null until the database has been read for the first time. */
     val books: StateFlow<Books?> = repository.books.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
@@ -65,6 +71,23 @@ class BooksViewModel(
     }
 
     val save: Save = { onError, onDone, change -> write(onError) { repository.change(); onDone() } }
+
+    fun addDocument(d: DocumentDraft, onError: (String) -> Unit, onDone: () -> Unit) = write(onError) {
+        val kept = withContext(Dispatchers.IO) { documents.keep(d.file) }
+        try {
+            repository.addDocument(d.name, d.kind, d.tenantId, kept)
+        } catch (e: Throwable) {
+            documents.delete(kept.file)
+            throw e
+        }
+        onDone()
+    }
+
+    fun removeDocument(d: DocumentEntity, onError: (String) -> Unit, onDone: () -> Unit) = write(onError) {
+        repository.removeDocument(d.id)
+        documents.delete(d.file)
+        onDone()
+    }
 
     /** Rows read from a Word file, waiting to be checked. Kept only in memory until they are imported. */
     private val rows = MutableStateFlow<List<ImportRow>?>(null)
@@ -124,7 +147,7 @@ class BooksViewModel(
         val Factory = viewModelFactory {
             initializer {
                 val app = this[APPLICATION_KEY] as DiamondHouseApplication
-                BooksViewModel(app.repository, app.settings, app.contentResolver, app.backup)
+                BooksViewModel(app.repository, app.settings, app.contentResolver, app.backup, DocumentFiles(app))
             }
         }
     }

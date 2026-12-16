@@ -161,6 +161,7 @@ fun TenantDetailsScreen(books: Books, tenantId: Long, back: () -> Unit, open: (S
                 Triple("Change rent", Lucide.SlidersHorizontal, Routes.changeRent(tenantId)),
                 Triple("Agreement", Lucide.FileText, Routes.agreement(tenantId)),
                 Triple("Statement", Lucide.BookOpen, Routes.statement(tenantId)),
+                Triple("Documents", Lucide.Files, Routes.documents(tenantId)),
                 Triple("Archive tenant", Lucide.Archive, Routes.archive(tenantId)),
             ),
         ) { (title, icon, route) -> ListRow(title, icon = icon, onClick = { open(route) }, chevron = true) }

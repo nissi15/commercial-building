@@ -29,10 +29,9 @@ import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
-import rw.diamondhouse.ui.components.CircleButton
-import rw.diamondhouse.ui.components.DhCard
-import rw.diamondhouse.ui.components.ScreenTitle
 import rw.diamondhouse.ui.theme.Dh
 
 private val SideSpace = 14.dp
@@ -88,23 +87,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) 
         Icon(Lucide.Search, null, tint = Dh.Muted, modifier = Modifier.size(19.dp))
         Box(Modifier.weight(1f).padding(start = 9.dp)) {
             if (value.isEmpty()) Text(placeholder, style = MaterialTheme.typography.bodyLarge, color = Dh.Muted)
-            BasicTextField(value, onChange, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth())
-        }
-    }
-}
-
-/** Stand-in for screens that are not built yet. Shows the name so navigation can be checked. */
-@Composable
-fun ComingSoonScreen(title: String, back: () -> Unit) {
-    Column(
-        Modifier.fillMaxSize().statusBarsPadding().padding(horizontal = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp),
-    ) {
-        Spacer(Modifier.height(6.dp))
-        CircleButton(Lucide.ArrowLeft, "Back", back)
-        ScreenTitle(title, "Coming in a later step")
-        DhCard {
-            Text("This screen is in the design and will be built in a later batch.", style = MaterialTheme.typography.bodyMedium)
+            BasicTextField(value, onChange, singleLine = true, textStyle = MaterialTheme.typography.bodyLarge, modifier = Modifier.fillMaxWidth().semantics { contentDescription = placeholder })
         }
     }
 }

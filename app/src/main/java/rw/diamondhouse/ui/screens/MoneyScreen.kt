@@ -79,7 +79,7 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
             Row(Modifier.height(IntrinsicSize.Min), verticalAlignment = Alignment.CenterVertically) {
                 Half(Lucide.Clock, "Unpaid", rwfShort(month.outstanding), Modifier.weight(1f)) { open(Routes.DUE) }
                 Box(Modifier.fillMaxHeight().padding(vertical = 16.dp).width(1.dp).background(Dh.Divider))
-                Half(Lucide.Wallet, "Expenses", rwfShort(month.expenses), Modifier.weight(1f)) { open(Routes.soon("Expenses")) }
+                Half(Lucide.Wallet, "Expenses", rwfShort(month.expenses), Modifier.weight(1f)) { open(Routes.expenses(month.month)) }
             }
         }
 

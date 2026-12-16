@@ -88,9 +88,9 @@ fun DueScreen(books: Books, back: () -> Unit, open: (String) -> Unit) {
 
 /** Who has paid for a month. */
 @Composable
-fun StatusScreen(books: Books, back: () -> Unit, open: (String) -> Unit) {
+fun StatusScreen(books: Books, start: YearMonth?, back: () -> Unit, open: (String) -> Unit) {
     val months = remember(books) { books.months.map { it.month }.reversed() }
-    var picked by rememberSaveable { mutableIntStateOf(0) }
+    var picked by rememberSaveable { mutableIntStateOf(months.indexOf(start).coerceAtLeast(0)) }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var sort by rememberSaveable { mutableStateOf(TenantSort.Balance) }
     val month = months[picked.coerceIn(months.indices)]

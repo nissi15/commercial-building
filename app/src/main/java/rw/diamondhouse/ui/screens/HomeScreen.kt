@@ -18,6 +18,7 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -33,7 +34,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import rw.diamondhouse.data.BackupState
 import rw.diamondhouse.domain.Books
+import rw.diamondhouse.domain.RentStatus
 import rw.diamondhouse.ui.Routes
+import rw.diamondhouse.ui.components.ButtonStyle
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.DhCard
 import rw.diamondhouse.ui.components.Money
@@ -41,10 +44,15 @@ import rw.diamondhouse.ui.components.PrimaryButton
 import rw.diamondhouse.ui.components.Tag
 import rw.diamondhouse.ui.components.pressable
 import rw.diamondhouse.ui.theme.Dh
+import java.time.YearMonth
 
 @Composable
-fun HomeScreen(books: Books, backup: BackupState, open: (String) -> Unit) {
-    val month = books.current
+fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: () -> Unit, open: (String) -> Unit) {
+    val month = books.months.firstOrNull { it.month == shown } ?: books.current
+    val past = month != books.current
+    val rent = remember(books, month) { if (past) books.rentFor(month.month).filter { it.status != RentStatus.NoRent } else emptyList() }
+    val paid = if (past) rent.count { it.status == RentStatus.Paid } else books.paidCount
+    val total = if (past) rent.size else books.rentCount
     TabPage(header = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Diamond House", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
@@ -53,7 +61,7 @@ fun HomeScreen(books: Books, backup: BackupState, open: (String) -> Unit) {
     }) {
         DhCard(padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp), spacing = 0.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).pressable { open(Routes.soon("Statement period")) }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).pressable { open(Routes.PERIOD) }, verticalAlignment = Alignment.CenterVertically) {
                     Text(month.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp))
                     Icon(Lucide.ChevronDown, null, modifier = Modifier.size(18.dp))
                 }
@@ -66,28 +74,30 @@ fun HomeScreen(books: Books, backup: BackupState, open: (String) -> Unit) {
             Spacer(Modifier.height(6.dp))
             Text("Rent collected", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(22.dp))
-            PrimaryButton("Record payment", { open(Routes.PICK) }, icon = Lucide.Plus, height = 50.dp)
+            if (past) PrimaryButton("Back to ${books.current.label}", showNow, icon = Lucide.Undo2, style = ButtonStyle.Alt, height = 50.dp)
+            else PrimaryButton("Record payment", { open(Routes.PICK) }, icon = Lucide.Plus, height = 50.dp)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
             Stat(Lucide.DoorClosed, books.vacant.size.toString(), "Vacant rooms", Modifier.weight(1f)) { open(Routes.rooms(vacantOnly = true)) }
-            Stat(Lucide.Wrench, books.openRepairs.toString(), "Open repairs", Modifier.weight(1f)) { open(Routes.soon("Maintenance")) }
+            Stat(Lucide.Wrench, books.openRepairs.toString(), "Open repairs", Modifier.weight(1f)) { open(Routes.REPAIRS) }
         }
 
-        DhCard(onClick = { open(Routes.STATUS) }) {
+        DhCard(onClick = { open(Routes.status(month.month)) }) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Text("Rent status", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                Text("${books.paidCount} of ${books.rentCount}", style = MaterialTheme.typography.bodyMedium)
+                Text("$paid of $total", style = MaterialTheme.typography.bodyMedium)
                 Icon(Lucide.ChevronRight, null, tint = Dh.Muted, modifier = Modifier.size(18.dp))
             }
-            Gauge(books.paidCount, books.rentCount)
+            Gauge(paid, total)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            ChartCard(Lucide.Clock, "Payments due", books.outstanding, Modifier.weight(1f), { open(Routes.DUE) }) {
-                AreaLine(books.dueTrend)
+            ChartCard(Lucide.Clock, "Payments due", if (past) month.outstanding else books.outstanding, Modifier.weight(1f), { open(if (past) Routes.month(month.month) else Routes.DUE) }) {
+                // An earlier month shows how the debt stood at each month's end.
+                AreaLine(if (past) books.months.takeWhile { it.month <= month.month }.map { it.outstanding } else books.dueTrend)
             }
-            ChartCard(Lucide.ChartNoAxesColumn, "Expenses", month.expenses, Modifier.weight(1f), { open(Routes.soon("Expenses")) }) {
+            ChartCard(Lucide.ChartNoAxesColumn, "Expenses", month.expenses, Modifier.weight(1f), { open(Routes.expenses(month.month)) }) {
                 Bars(books.expensesIn(month.month).map { it.amount })
             }
         }
@@ -164,7 +174,7 @@ fun AreaLine(values: List<Long>) {
 }
 
 @Composable
-private fun Bars(values: List<Long>) {
+fun Bars(values: List<Long>) {
     if (values.isEmpty()) return
     Canvas(Modifier.fillMaxWidth().height(52.dp)) {
         val max = values.max().coerceAtLeast(1).toFloat()

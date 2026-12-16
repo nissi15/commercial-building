@@ -1,0 +1,94 @@
+package rw.diamondhouse
+
+import android.app.Activity
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.ui.test.onNodeWithText
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Expenses, repairs, documents, history and the month reports, through the screens. */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34], qualifiers = "w411dp-h914dp-xhdpi")
+class RecordsFlowTest : WholeApp() {
+    @Test fun addChangeAndRemoveAnExpense() {
+        tapIcon("More"); tap("Expenses", scroll = true); see("Total expenses"); see("9 expenses"); shot("r50-expenses")
+        tap("Add expense"); see("Description"); tap("Save expense"); see("Enter what it was for")
+        type("Description", "Window glass"); tap("Save expense"); see("Enter an amount above 0")
+        type("Amount", "25000"); type("Reference", "INV-7"); tap("Category", scroll = true); tap("Repairs", scroll = true)
+        shot("r51-add-expense"); tap("Save expense")
+        see("10 expenses"); tap("Window glass", scroll = true); see("INV-7"); shot("r52-expense")
+        tap("Edit expense"); type("Amount", "30000"); tap("Save expense"); see("30,000")
+        tap("Remove expense"); tap("Yes, remove it"); see("9 expenses")
+        tap("Dec 2026"); see("8 expenses"); tap("Water supply", scroll = true); see("Its month is closed, so it can't be changed.")
+        app.onNodeWithText("Edit expense").assertDoesNotExist()
+        tapIcon("Back"); tap("All"); see("25 expenses"); type("Search name, category or room", "water"); see("3 expenses"); shot("r53-search")
+        tapIcon("Back"); tap("Activity history", scroll = true)
+        see("Expense removed"); see("Expense changed"); shot("r54-history")
+        tap("Expense changed"); see("Window glass · was 25,000, now 30,000 RWF"); shot("r55-change")
+    }
+
+    @Test fun reportAndFinishARepair() {
+        tapIcon("More"); tap("Maintenance", scroll = true); see("3 repairs"); shot("r56-repairs")
+        tap("Report a repair"); tap("Save repair"); see("Enter what needs fixing")
+        type("Issue", "Broken window"); type("Details", "Ground floor, left side")
+        tap("Priority", scroll = true); tap("Urgent", scroll = true); shot("r57-report"); tap("Save repair")
+        see("4 repairs"); tap("Broken window"); see("Ground floor, left side")
+        tap("Start repair"); see("In progress"); type("Final cost", "40000"); shot("r58-repair")
+        tap("Mark complete"); see("Complete"); see("40,000 RWF"); shot("r59-complete")
+        tap("Cost"); see("Expense details"); tap("Repair"); see("Repair details"); tapIcon("Back"); tapIcon("Back")
+        tap("Open it again"); see("Open"); see("40,000 RWF")
+        // A repair reported from a room is already about that room.
+        tapIcon("Back"); tapIcon("Back"); tap("Rooms", scroll = true); tap("A12", scroll = true)
+        tap("Report a repair", scroll = true); see("What needs fixing?"); see("A12")
+    }
+
+    @Test fun addOpenAndRemoveADocument() {
+        val file = File(app.activity.cacheDir, "Lease 2027.pdf").apply { writeText("%PDF-1.4 made up") }
+        tapIcon("Tenants"); tap("Kivu Studio", scroll = true); tapIcon("Tenant details"); tap("Documents", scroll = true)
+        see("No documents yet"); shot("r60-no-documents")
+        tap("Add document"); tap("Choose file")
+        val asked = shadowOf(app.activity).nextStartedActivityForResult
+        assertEquals(Intent.ACTION_OPEN_DOCUMENT, asked.intent.action)
+        app.runOnUiThread { shadowOf(app.activity).receiveResult(asked.intent, Activity.RESULT_OK, Intent().setData(Uri.parse(file.toURI().toString()))) }
+        see("Lease 2027"); see("Kivu Studio"); shot("r61-add-document")
+        tap("Save document"); see("Kivu Studio · Agreement"); shot("r62-documents")
+        val kept = File(app.activity.filesDir, "documents")
+        assertEquals("%PDF-1.4 made up", kept.listFiles()!!.single().readText())
+        tap("Lease 2027"); see("View agreement"); shot("r63-document")
+        // Android's FileProvider does not understand Windows paths.
+        if (File.separatorChar == '/') {
+            tap("Share"); assertEquals(Intent.ACTION_CHOOSER, shadowOf(app.activity).nextStartedActivity.action)
+            tap("Open")
+            val opened = shadowOf(app.activity).nextStartedActivity
+            assertEquals(Intent.ACTION_VIEW, opened.action)
+            assertTrue(opened.data.toString(), opened.data.toString().startsWith("content://"))
+        }
+        tap("Remove"); tap("Yes, remove it"); see("No documents yet")
+        assertEquals(0, kept.listFiles()!!.size)
+    }
+
+    @Test fun homeShowsAnEarlierMonthAndComesBack() {
+        see("8,400,000"); tap("January 2027"); see("Statement period"); shot("r64-period")
+        tap("December 2026"); see("Back to January 2027"); see("45 of 45"); shot("r65-home-december")
+        tap("Rent status", scroll = true); see("45 of 45 paid"); tapIcon("Back")
+        tap("Back to January 2027", scroll = true); see("Record payment"); see("8,400,000")
+        tap("January 2027"); tap("Compare months"); see("All amounts in RWF"); shot("r66-compare")
+        tap("Rent covered"); shot("r67-covered"); tap("Expenses"); see("9 expenses")
+        tap("December 2026"); see("Rent covered"); shot("r68-month"); tap("See expenses", scroll = true); see("8 expenses")
+    }
+
+    @Test fun settingsOpensItsScreens() {
+        tapIcon("More"); tap("Settings", scroll = true); see("Manager account"); shot("r69-settings")
+        tap("Archived tenants"); see("Agreements"); shot("r70-archived"); tapIcon("Back")
+        tap("Activity history"); see("Nothing has been changed yet")
+    }
+}

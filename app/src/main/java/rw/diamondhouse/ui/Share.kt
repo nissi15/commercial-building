@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.core.content.FileProvider
 import rw.diamondhouse.data.db.Channel
+import rw.diamondhouse.data.db.DocumentEntity
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.domain.PaymentRow
 import rw.diamondhouse.domain.Reminder
@@ -55,4 +56,22 @@ fun Context.shareReceipt(books: Books, p: PaymentRow): Boolean {
     // The chooser only passes the permission on, and shows a preview, through the clip data.
     send.clipData = ClipData.newRawUri("Receipt ${p.receiptNo}", uri)
     return tryStart(Intent.createChooser(send, "Share receipt").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
+}
+
+private fun Context.sharedUri(d: DocumentEntity, file: File): Uri {
+    val ending = file.extension.takeIf { it.isNotEmpty() && !d.name.endsWith(".$it", true) }?.let { ".$it" }.orEmpty()
+    return FileProvider.getUriForFile(this, "$packageName.files", file, d.name.replace('/', '-') + ending)
+}
+
+/** Opens the file in another app. Returns false if no app on the phone can. */
+fun Context.openDocument(d: DocumentEntity, file: File): Boolean = tryStart(
+    Intent(Intent.ACTION_VIEW).setDataAndType(sharedUri(d, file), d.type).addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION),
+)
+
+fun Context.shareDocument(d: DocumentEntity, file: File): Boolean {
+    val uri = sharedUri(d, file)
+    val send = Intent(Intent.ACTION_SEND).setType(d.type).putExtra(Intent.EXTRA_STREAM, uri).putExtra(Intent.EXTRA_SUBJECT, d.name)
+        .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+    send.clipData = ClipData.newRawUri(d.name, uri)
+    return tryStart(Intent.createChooser(send, "Share document").addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION))
 }

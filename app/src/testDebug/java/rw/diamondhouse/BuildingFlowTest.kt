@@ -8,8 +8,6 @@ import androidx.compose.ui.test.hasContentDescription
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
-import androidx.compose.ui.test.performTextClearance
-import androidx.compose.ui.test.performTextInput
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -27,13 +25,6 @@ import java.util.zip.ZipOutputStream
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
 @Config(sdk = [34], qualifiers = "w411dp-h914dp-xhdpi")
 class BuildingFlowTest : WholeApp() {
-    private fun type(field: String, text: String) {
-        waitFor(hasContentDescription(field))
-        val node = app.onAllNodes(hasContentDescription(field))[0]
-        node.performScrollTo(); node.performTextClearance(); node.performTextInput(text)
-        app.waitForIdle()
-    }
-
     /** Types a room under the open Rooms line, instead of choosing a vacant one. */
     private fun typeRoom(code: String) {
         type("New room", code); tap("Add room ${code.uppercase()}", scroll = true)

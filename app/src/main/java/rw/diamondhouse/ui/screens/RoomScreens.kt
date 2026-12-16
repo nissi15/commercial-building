@@ -26,6 +26,8 @@ import rw.diamondhouse.ui.Save
 import rw.diamondhouse.ui.components.ButtonStyle
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.DhCard
+import rw.diamondhouse.ui.components.ListCard
+import rw.diamondhouse.ui.components.ListRow
 import rw.diamondhouse.ui.components.Money
 import rw.diamondhouse.ui.components.Note
 import rw.diamondhouse.ui.components.PrimaryButton
@@ -51,7 +53,7 @@ fun RoomsScreen(books: Books, vacantOnly: Boolean, back: () -> Unit, open: (Stri
             (query.isBlank() || r.code.contains(query.trim(), true) || r.tenant?.name?.contains(query.trim(), true) == true)
     }
     SubPage(back, action = { CircleButton(Lucide.Plus, "Add room", { open(Routes.NEW_ROOM) }) }) {
-        ScreenTitle("Rooms", "${books.rooms.size} rooms · ${books.vacant.size} vacant")
+        ScreenTitle("Rooms", "${if (books.rooms.size == 1) "1 room" else "${books.rooms.size} rooms"} · ${books.vacant.size} vacant")
         SearchField(query, { query = it }, "Search by room or tenant")
         Segmented(listOf("All", "Rented", "Vacant"), filter, { filter = it })
         if (shown.isEmpty()) Note(if (books.rooms.isEmpty()) "No rooms yet. Add one, or import your tenants." else "No rooms here.")
@@ -99,6 +101,7 @@ fun RoomScreen(books: Books, code: String, save: Save, back: () -> Unit, open: (
                 SumRow("Balance due", "${rwf(t.balance.coerceAtLeast(0))} RWF")
             }
         }
+        ListCard(listOf(Unit)) { ListRow("Report a repair", icon = Lucide.Wrench, onClick = { open(Routes.editRepair(room = code)) }, chevron = true) }
     }
 }
 
@@ -142,6 +145,7 @@ fun MonthScreen(books: Books, month: YearMonth, save: Save, back: () -> Unit, op
             Money(m.received)
             RowDivider()
             SumRow("Rent expected", "${rwf(m.expected)} RWF")
+            SumRow("Rent covered", "${rwf(m.covered)} RWF")
             SumRow("Payments", m.payments.toString())
             SumRow("Unpaid at month end", "${rwf(m.outstanding)} RWF")
             SumRow("Expenses", "${rwf(m.expenses)} RWF")
@@ -149,6 +153,13 @@ fun MonthScreen(books: Books, month: YearMonth, save: Save, back: () -> Unit, op
             SumRow("Left after expenses", "${rwf(m.received - m.expenses)} RWF", big = true)
             books.closedOn(month)?.let { SumRow("Closed on", dateText(it)) }
         }
+        ListCard(
+            listOf(
+                Triple("See who paid", Lucide.Users, Routes.status(month)),
+                Triple("See expenses", Lucide.Wallet, Routes.expenses(month)),
+                Triple("Compare months", Lucide.ChartNoAxesColumn, Routes.COMPARE),
+            ),
+        ) { (title, icon, route) -> ListRow(title, icon = icon, onClick = { open(route) }, chevron = true) }
         Note(
             when {
                 m.closed -> "Nothing dated in a closed month can be added, changed or reversed."

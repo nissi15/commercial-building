@@ -32,7 +32,6 @@ class BackupFlowTest : WholeApp() {
         }
         @AfterClass @JvmStatic fun stop() { server.close(); DiamondHouseApplication.cloudUrl = "" }
     }
-    private fun type(field: String, text: String) { waitFor(hasContentDescription(field)); app.onAllNodes(hasContentDescription(field))[0].performTextInput(text) }
 
     @Test fun signInAndGetTheBuildingBack() {
         val house = app.activity.application as DiamondHouseApplication

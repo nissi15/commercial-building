@@ -10,6 +10,8 @@ import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performTextClearance
+import androidx.compose.ui.test.performTextInput
 import org.junit.BeforeClass
 import org.junit.Rule
 import java.io.File
@@ -31,6 +33,12 @@ abstract class WholeApp {
         val node = app.onAllNodes(m)[0]
         if (scroll) node.performScrollTo()
         node.performClick()
+        app.waitForIdle()
+    }
+    protected fun type(field: String, text: String) {
+        waitFor(hasContentDescription(field))
+        val node = app.onAllNodes(hasContentDescription(field))[0]
+        node.performScrollTo(); node.performTextClearance(); node.performTextInput(text)
         app.waitForIdle()
     }
     protected fun tapIcon(name: String) {

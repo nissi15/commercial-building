@@ -17,11 +17,14 @@ import rw.diamondhouse.data.EntryRefused
 import rw.diamondhouse.data.Repository
 import rw.diamondhouse.data.Settings
 import rw.diamondhouse.data.db.DhDatabase
+import rw.diamondhouse.data.db.ExpenseEntity
 import rw.diamondhouse.data.db.PayMethod
+import rw.diamondhouse.data.db.Priority
 import rw.diamondhouse.data.db.RentChangeKind
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.domain.LeaseState
 import rw.diamondhouse.domain.TenantDraft
+import rw.diamondhouse.domain.label
 import java.io.File
 import java.time.LocalDate
 import java.time.YearMonth
@@ -184,6 +187,43 @@ class BuildingRulesTest {
         assertEquals(2, books().tenants.size)
     }
 
+    @Test fun expensesAndRepairs() {
+        val now = YearMonth.from(today)
+        act { addRoom("A1") }
+        act { saveExpense(ExpenseEntity(0, " Water ", "Utilities", "Shared areas", today, 5_000)) }
+        refused("The date can't be in the future") { saveExpense(ExpenseEntity(0, "Water", "Utilities", "A1", today.plusDays(1), 5_000)) }
+        refused("Enter an amount above 0") { saveExpense(ExpenseEntity(0, "Water", "Utilities", "A1", today, 0)) }
+        val water = books().expenses.single()
+        assertEquals("Water", water.name)
+        act { saveExpense(water.copy(amount = 7_000)) }
+        assertEquals(7_000L, books().current.expenses)
+        assertEquals("Water · was 5,000, now 7,000 RWF", books().history.first().detail)
+
+        act { saveRepair(0, "Tap", "A1", Priority.Urgent, "Leaks") }; act { saveRepair(0, "Door", "A1", Priority.High, "") }
+        val tap = books().repairs.first()
+        assertEquals("Tap", tap.title)
+        assertEquals(2, books().openRepairs)
+        act { startRepair(tap.id) }; act { completeRepair(tap.id, 3_000) }; act { completeRepair(tap.id, 3_000) }
+        assertEquals(10_000L, books().current.expenses)
+        assertEquals("Tap", books().costOf(tap.id)!!.name)
+        // Opening it again and finishing again does not count the cost twice.
+        act { reopenRepair(tap.id) }; act { completeRepair(tap.id, 3_000) }
+        assertEquals(10_000L, books().current.expenses)
+        assertEquals(listOf("Door", "Tap"), books().repairs.map { it.title })
+        act { removeExpense(books().costOf(tap.id)!!.id) }
+        assertEquals(7_000L, books().current.expenses)
+
+        // An old expense makes its month appear, and a closed month is locked.
+        val before = now.minusMonths(2)
+        act { saveExpense(ExpenseEntity(0, "Paint", "Repairs", "A1", before.atDay(3), 1_000)) }
+        assertEquals(before, books().months.first().month)
+        val paint = books().expenses.first { it.name == "Paint" }
+        act { closeMonth(before) }
+        refused("${before.label()} is closed, so it can't be changed") { removeExpense(paint.id) }
+        refused("${before.label()} is closed, so it can't be changed") { saveExpense(paint.copy(spentOn = today)) }
+        refused("${before.minusMonths(1).label()} is closed, so it can't be changed") { saveExpense(water.copy(id = 0, spentOn = before.minusMonths(1).atDay(1))) }
+    }
+
     /** A phone with the first version keeps its records after the update. */
     @Test fun updatingTheAppKeepsTheRecords() {
         val file = context.getDatabasePath("diamond-house.db").apply { parentFile!!.mkdirs() }
@@ -201,12 +241,15 @@ class BuildingRulesTest {
             for (i in 0 until setup.length()) db.execSQL(setup.getString(i))
             db.execSQL("INSERT INTO tenants (id, name, contactName, phone, channel, archived) VALUES (1, 'Kept', 'A', '0780000001', 'Sms', 0)")
             db.execSQL("INSERT INTO agreements (id, tenantId, monthlyRent, dueDay, start, `end`, openingDebt, openingCredit) VALUES (1, 1, 100000, 5, '2027-01-01', '2027-12-31', 0, 0)")
+            db.execSQL("INSERT INTO expenses (id, name, category, area, spentOn, amount) VALUES (1, 'Water', 'Utilities', 'Shared areas', '2027-01-02', 5000)")
             db.version = 1
         }
         val t = books().tenants.single()
         assertEquals(listOf("Kept", "0780000001"), listOf(t.name, t.phone))
         assertEquals(100_000L, t.balance)
         assertEquals("", books().details(1)!!.tin)
+        assertEquals("Water" to "", books().expenses.single().let { it.name to it.reference })
+        assertEquals(0, books().documents.size)
         assertEquals(today, books().today)
     }
 }

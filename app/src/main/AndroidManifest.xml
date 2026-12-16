@@ -25,7 +25,7 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-        <!-- Lets the app chosen in "Share receipt" read that one PDF. -->
+        <!-- Lets the app chosen in "Share" or "Open" read that one file. -->
         <provider
             android:name="androidx.core.content.FileProvider"
             android:authorities="${applicationId}.files"

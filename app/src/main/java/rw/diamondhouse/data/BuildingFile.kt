@@ -18,7 +18,7 @@ class BuildingCopy(val json: String, val tenants: Int, val payments: Int, val ro
 
 /** Every table, parents before children, so they can be put back in this order. */
 private val tables = listOf(
-    "rooms", "tenants", "agreements", "agreement_rooms", "rent_changes", "payments", "repairs", "expenses", "audit_log", "closed_months",
+    "rooms", "tenants", "agreements", "agreement_rooms", "rent_changes", "payments", "repairs", "expenses", "audit_log", "closed_months", "documents",
 )
 
 suspend fun DhDatabase.copyOut(): BuildingCopy = withTransaction {
@@ -41,7 +41,8 @@ suspend fun DhDatabase.copyIn(json: String) = withTransaction {
     if (all.getInt("schema") > sql.version) throw EntryRefused("This copy was made by a newer version of the app. Update the app first.")
     eraseBuilding()
     tables.forEach { table ->
-        val rows = all.getJSONArray(table)
+        // A copy from an older version of the app has no table for what came later.
+        val rows = all.optJSONArray(table) ?: if (table == "documents") JSONArray() else all.getJSONArray(table)
         for (i in 0 until rows.length()) {
             val row = rows.getJSONObject(i)
             val values = ContentValues()

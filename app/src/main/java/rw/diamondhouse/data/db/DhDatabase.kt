@@ -36,6 +36,7 @@ interface DhDao {
     @Query("SELECT * FROM repairs") fun repairs(): Flow<List<RepairEntity>>
     @Query("SELECT * FROM closed_months") fun closedMonths(): Flow<List<ClosedMonthEntity>>
     @Query("SELECT * FROM audit_log ORDER BY id DESC") fun audit(): Flow<List<AuditEntity>>
+    @Query("SELECT * FROM documents ORDER BY id DESC") fun documents(): Flow<List<DocumentEntity>>
 
     @Query("SELECT COUNT(*) FROM tenants") suspend fun tenantCount(): Int
     @Query("SELECT * FROM payments WHERE id = :id") suspend fun payment(id: Long): PaymentEntity?
@@ -76,15 +77,25 @@ interface DhDao {
     @Update suspend fun updateAgreement(a: AgreementEntity)
     @Insert suspend fun insertPayment(p: PaymentEntity): Long
     @Update suspend fun updatePayment(p: PaymentEntity)
+
+    @Query("SELECT * FROM expenses WHERE id = :id") suspend fun expense(id: Long): ExpenseEntity?
+    @Query("SELECT COUNT(*) FROM expenses WHERE repairId = :repairId") suspend fun costsOf(repairId: Long): Int
+    @Update suspend fun updateExpense(e: ExpenseEntity)
+    @Query("DELETE FROM expenses WHERE id = :id") suspend fun deleteExpense(id: Long)
+    @Query("SELECT * FROM repairs WHERE id = :id") suspend fun repair(id: Long): RepairEntity?
+    @Update suspend fun updateRepair(r: RepairEntity)
+    @Insert suspend fun insertDocument(d: DocumentEntity)
+    @Query("SELECT * FROM documents WHERE id = :id") suspend fun document(id: Long): DocumentEntity?
+    @Query("DELETE FROM documents WHERE id = :id") suspend fun deleteDocument(id: Long)
 }
 
 @Database(
     entities = [
         RoomEntity::class, TenantEntity::class, AgreementEntity::class, AgreementRoomEntity::class,
         RentChangeEntity::class, PaymentEntity::class, ExpenseEntity::class, RepairEntity::class,
-        AuditEntity::class, ClosedMonthEntity::class,
+        AuditEntity::class, ClosedMonthEntity::class, DocumentEntity::class,
     ],
-    version = 2,
+    version = 3,
     exportSchema = true,
 )
 @TypeConverters(Converters::class)
@@ -93,12 +104,23 @@ abstract class DhDatabase : RoomDatabase() {
 
     companion object {
         fun open(context: Context): DhDatabase =
-            Room.databaseBuilder(context, DhDatabase::class.java, "diamond-house.db").addMigrations(addTaxNumberAndSecondPhone).build()
+            Room.databaseBuilder(context, DhDatabase::class.java, "diamond-house.db").addMigrations(addTaxNumberAndSecondPhone, addDocuments).build()
 
         private val addTaxNumberAndSecondPhone = object : Migration(1, 2) {
             override fun migrate(db: SupportSQLiteDatabase) {
                 db.execSQL("ALTER TABLE tenants ADD COLUMN tin TEXT NOT NULL DEFAULT ''")
                 db.execSQL("ALTER TABLE tenants ADD COLUMN otherPhone TEXT NOT NULL DEFAULT ''")
+            }
+        }
+
+        private val addDocuments = object : Migration(2, 3) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE expenses ADD COLUMN reference TEXT NOT NULL DEFAULT ''")
+                db.execSQL("ALTER TABLE repairs ADD COLUMN completedOn TEXT")
+                db.execSQL(
+                    "CREATE TABLE IF NOT EXISTS `documents` (`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `name` TEXT NOT NULL, `kind` TEXT NOT NULL, " +
+                        "`tenantId` INTEGER, `addedOn` TEXT NOT NULL, `file` TEXT NOT NULL, `type` TEXT NOT NULL)",
+                )
             }
         }
     }

@@ -74,9 +74,9 @@ fun LeaseTag(books: Books, t: TenantRow) {
 enum class AgreementSort(val label: String) { End("Ending first"), Name("Name A–Z"), Room("Room") }
 
 @Composable
-fun AgreementsScreen(books: Books, save: Save, back: () -> Unit, open: (String) -> Unit) {
+fun AgreementsScreen(books: Books, archived: Boolean, save: Save, back: () -> Unit, open: (String) -> Unit) {
     var query by rememberSaveable { mutableStateOf("") }
-    var filter by rememberSaveable { mutableIntStateOf(0) }
+    var filter by rememberSaveable { mutableIntStateOf(if (archived) 3 else 0) }
     var sort by rememberSaveable { mutableStateOf(AgreementSort.End) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val shown = remember(books, query, filter, sort) {

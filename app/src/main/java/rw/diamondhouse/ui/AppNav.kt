@@ -61,7 +61,20 @@ import rw.diamondhouse.ui.screens.LicenceScreen
 import rw.diamondhouse.ui.screens.AgreementsScreen
 import rw.diamondhouse.ui.screens.ArchiveScreen
 import rw.diamondhouse.ui.screens.ChangeRentScreen
-import rw.diamondhouse.ui.screens.ComingSoonScreen
+import rw.diamondhouse.ui.screens.AddDocumentScreen
+import rw.diamondhouse.ui.screens.ChangeScreen
+import rw.diamondhouse.ui.screens.CompareScreen
+import rw.diamondhouse.ui.screens.DocumentScreen
+import rw.diamondhouse.ui.screens.DocumentsScreen
+import rw.diamondhouse.ui.screens.EditExpenseScreen
+import rw.diamondhouse.ui.screens.EditRepairScreen
+import rw.diamondhouse.ui.screens.ExpenseScreen
+import rw.diamondhouse.ui.screens.ExpensesScreen
+import rw.diamondhouse.ui.screens.HistoryScreen
+import rw.diamondhouse.ui.screens.PeriodScreen
+import rw.diamondhouse.ui.screens.RepairScreen
+import rw.diamondhouse.ui.screens.RepairsScreen
+import rw.diamondhouse.ui.screens.SettingsScreen
 import rw.diamondhouse.ui.screens.EditTenantScreen
 import rw.diamondhouse.ui.screens.EndAgreementScreen
 import rw.diamondhouse.ui.screens.HomeScreen
@@ -104,6 +117,7 @@ private val tabs = listOf(
 )
 
 private fun text(name: String) = navArgument(name) { defaultValue = "" }
+private fun Bundle.month(): YearMonth? = getString("month")?.takeIf { it.isNotEmpty() }?.let(YearMonth::parse)
 private fun number(name: String) = navArgument(name) { type = NavType.LongType; defaultValue = -1L }
 
 @Composable
@@ -122,6 +136,8 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
     val current = entry?.destination?.route
     val open: (String) -> Unit = { route -> nav.navigate(route) }
     val back: () -> Unit = { nav.popBackStack() }
+    // The month Home shows. Empty is the current one.
+    var period by rememberSaveable { mutableStateOf("") }
     val switch: (Boolean) -> Unit = { on -> vm.online({}, {}) { switch(on) } }
     // A new phone goes straight to the building waiting online.
     LaunchedEffect(justSignedIn) {
@@ -138,7 +154,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             fun page(route: String, vararg args: NamedNavArgument, content: @Composable (Books, Bundle) -> Unit) {
                 composable(route, args.toList()) { e -> books?.let { content(it, e.arguments ?: Bundle.EMPTY) } }
             }
-            page(Routes.HOME) { b, _ -> HomeScreen(b, online, open) }
+            page(Routes.HOME) { b, _ -> HomeScreen(b, online, period.takeIf { it.isNotEmpty() }?.let(YearMonth::parse), { period = "" }, open) }
             page(Routes.TENANTS) { b, _ -> TenantsScreen(b, open) }
             page(Routes.MONEY) { b, _ -> MoneyScreen(b, open) }
             page(Routes.MORE) { b, _ -> MoreScreen(b, online, switch, open) }
@@ -164,10 +180,9 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             page(Routes.TENANT, number("id")) { b, a -> TenantScreen(b, a.getLong("id"), back, open) }
             page(Routes.STATEMENT, number("id")) { b, a -> StatementScreen(b, a.getLong("id"), back, open) }
             page(Routes.DUE) { b, _ -> DueScreen(b, back, open) }
-            page(Routes.STATUS) { b, _ -> StatusScreen(b, back, open) }
+            page(Routes.STATUS, text("month")) { b, a -> StatusScreen(b, a.month(), back, open) }
             page(Routes.RECEIPTS, number("tenant"), navArgument("month") { defaultValue = "" }) { b, a ->
-                val month = a.getString("month")?.takeIf { it.isNotEmpty() }?.let(YearMonth::parse)
-                ReceiptsScreen(b, a.getLong("tenant").takeIf { it > 0 }, month, back, open)
+                ReceiptsScreen(b, a.getLong("tenant").takeIf { it > 0 }, a.month(), back, open)
             }
             page(Routes.REMINDERS, number("tenant")) { b, a ->
                 RemindersScreen(
@@ -188,7 +203,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                     if (!nav.popBackStack(Routes.TENANT, inclusive = true)) nav.popBackStack(Routes.HOME, inclusive = false)
                 }
             }
-            page(Routes.AGREEMENTS) { b, _ -> AgreementsScreen(b, vm.save, back, open) }
+            page(Routes.AGREEMENTS, text("archived")) { b, a -> AgreementsScreen(b, a.getString("archived") == "true", vm.save, back, open) }
             page(Routes.AGREEMENT, number("id")) { b, a -> AgreementScreen(b, a.getLong("id"), vm.save, back, open) }
             page(Routes.CHANGE_RENT, number("id")) { b, a -> ChangeRentScreen(b, a.getLong("id"), vm.save, back) }
             page(Routes.RENEW, number("id")) { b, a -> RenewScreen(b, a.getLong("id"), vm.save, back) }
@@ -238,7 +253,27 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                     nav.popBackStack(Routes.HOME, inclusive = false)
                 }
             }
-            page(Routes.SOON, navArgument("title") { defaultValue = "" }) { _, a -> ComingSoonScreen(a.getString("title").orEmpty(), back) }
+            page(Routes.EXPENSES, text("month")) { b, a -> ExpensesScreen(b, a.month(), back, open) }
+            page(Routes.EXPENSE, number("id")) { b, a -> ExpenseScreen(b, a.getLong("id"), vm.save, back, open) }
+            page(Routes.EDIT_EXPENSE, number("id")) { b, a -> EditExpenseScreen(b, a.getLong("id"), vm.save, back) }
+            page(Routes.REPAIRS) { b, _ -> RepairsScreen(b, back, open) }
+            page(Routes.REPAIR, number("id")) { b, a -> RepairScreen(b, a.getLong("id"), vm.save, back, open) }
+            page(Routes.EDIT_REPAIR, number("id"), text("room")) { b, a -> EditRepairScreen(b, a.getLong("id"), a.getString("room").orEmpty(), vm.save, back) }
+            page(Routes.DOCUMENTS, number("tenant")) { b, a -> DocumentsScreen(b, a.getLong("tenant").takeIf { it > 0 }, back, open) }
+            page(Routes.DOCUMENT, number("id")) { b, a -> DocumentScreen(b, a.getLong("id"), vm.documents, vm::removeDocument, back, open) }
+            page(Routes.ADD_DOCUMENT, number("tenant")) { b, a ->
+                AddDocumentScreen(b, a.getLong("tenant").takeIf { it > 0 }, vm.documents::nameOf, vm::addDocument, back)
+            }
+            page(Routes.HISTORY) { b, _ -> HistoryScreen(b, back, open) }
+            page(Routes.CHANGE, number("id")) { b, a -> ChangeScreen(b, a.getLong("id"), back, open) }
+            page(Routes.SETTINGS) { _, _ -> SettingsScreen(online, switch, back, open) }
+            page(Routes.PERIOD) { b, _ ->
+                PeriodScreen(b, period.takeIf { it.isNotEmpty() }?.let(YearMonth::parse) ?: b.current.month, { m ->
+                    period = if (m == b.current.month) "" else m.toString()
+                    back()
+                }, back, open)
+            }
+            page(Routes.COMPARE) { b, _ -> CompareScreen(b, back, open) }
         }
         // A tenant's page keeps the bar with Tenants lit, as in the design.
         val tab = if (current == Routes.TENANT) Routes.TENANTS else current

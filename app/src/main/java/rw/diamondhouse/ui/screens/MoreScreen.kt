@@ -63,7 +63,11 @@ private fun Section(title: String, entries: List<Entry>, open: (String) -> Unit)
 private fun route(title: String) = when (title) {
     "Reminders" -> Routes.reminders()
     "Rooms" -> Routes.rooms()
-    "Agreements" -> Routes.AGREEMENTS
+    "Agreements" -> Routes.agreements()
     "Import tenants" -> Routes.IMPORT
-    else -> Routes.soon(title)
+    "Maintenance" -> Routes.REPAIRS
+    "Documents" -> Routes.documents()
+    "Expenses" -> Routes.expenses()
+    "Activity history" -> Routes.HISTORY
+    else -> Routes.SETTINGS
 }

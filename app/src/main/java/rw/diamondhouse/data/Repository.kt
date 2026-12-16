@@ -11,15 +11,22 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.flow.map
 import rw.diamondhouse.data.db.AgreementEntity
 import rw.diamondhouse.data.db.AgreementRoomEntity
 import rw.diamondhouse.data.db.AuditEntity
 import rw.diamondhouse.data.db.ClosedMonthEntity
 import rw.diamondhouse.data.db.DhDatabase
+import rw.diamondhouse.data.db.DocumentEntity
+import rw.diamondhouse.data.db.DocumentKind
+import rw.diamondhouse.data.db.ExpenseEntity
 import rw.diamondhouse.data.db.PayMethod
 import rw.diamondhouse.data.db.PaymentEntity
+import rw.diamondhouse.data.db.Priority
 import rw.diamondhouse.data.db.RentChangeEntity
 import rw.diamondhouse.data.db.RentChangeKind
+import rw.diamondhouse.data.db.RepairEntity
+import rw.diamondhouse.data.db.RepairStatus
 import rw.diamondhouse.data.db.RoomEntity
 import rw.diamondhouse.data.db.TenantEntity
 import rw.diamondhouse.domain.Books
@@ -46,7 +53,10 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
             Records(rooms = a, tenants = b, agreements = c, agreementRooms = d, rentChanges = e)
         },
         combine(dao.payments(), dao.expenses(), dao.repairs(), dao.closedMonths()) { p, x, r, c -> Records(payments = p, expenses = x, repairs = r, closedMonths = c) },
-    ) { a, b -> a.copy(payments = b.payments, expenses = b.expenses, repairs = b.repairs, closedMonths = b.closedMonths) }
+        combine(dao.audit(), dao.documents()) { a, d -> Records(audit = a, documents = d) },
+    ) { a, b, c ->
+        a.copy(payments = b.payments, expenses = b.expenses, repairs = b.repairs, closedMonths = b.closedMonths, audit = c.audit, documents = c.documents)
+    }
 
     /** Recomputed off the main thread whenever any table changes. */
     val books: Flow<Books> = combine(records, dates()) { r, day -> Books.from(r, day) }.flowOn(Dispatchers.Default)
@@ -107,7 +117,7 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
     // --- Online backup ---
 
     /** Emits after every change to any table. */
-    val changes: Flow<Unit> = combine(records, dao.audit()) { _, _ -> }
+    val changes: Flow<Unit> = records.map { }
 
     suspend fun copyOut(): BuildingCopy = db.copyOut()
 
@@ -311,6 +321,93 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
         note("Ending undone", "${dao.tenant(tenantId)?.name} · ends ${a.end}")
     }
 
+    // --- Expenses ---
+
+    /** Adds an expense, or changes the one with this [ExpenseEntity.id]. Its link to a repair is kept. */
+    suspend fun saveExpense(e: ExpenseEntity) {
+        if (e.name.isBlank()) throw EntryRefused("Enter what it was for")
+        if (e.amount <= 0) throw EntryRefused("Enter an amount above 0")
+        if (e.spentOn > today()) throw EntryRefused("The date can't be in the future")
+        db.withTransaction {
+            refuseIfLocked(YearMonth.from(e.spentOn))
+            val tidy = e.copy(name = e.name.trim(), reference = e.reference.trim())
+            if (e.id == 0L) dao.insertExpenses(listOf(tidy)) else {
+                val old = dao.expense(e.id) ?: throw EntryRefused("This expense no longer exists")
+                refuseIfLocked(YearMonth.from(old.spentOn))
+                dao.updateExpense(tidy.copy(repairId = old.repairId))
+                if (old.amount != e.amount) {
+                    note("Expense changed", "${tidy.name} · was ${money(old.amount)}, now ${money(e.amount)} RWF")
+                    return@withTransaction
+                }
+            }
+            note(if (e.id == 0L) "Expense added" else "Expense changed", "${tidy.name} · ${money(e.amount)} RWF")
+        }
+    }
+
+    /** For one entered by mistake. What it was stays in Activity history. */
+    suspend fun removeExpense(id: Long) = db.withTransaction {
+        val e = dao.expense(id) ?: return@withTransaction
+        refuseIfLocked(YearMonth.from(e.spentOn))
+        dao.deleteExpense(id)
+        note("Expense removed", "${e.name} · ${money(e.amount)} RWF · ${e.spentOn}")
+    }
+
+    // --- Maintenance ---
+
+    /** Adds a repair, or changes what it says. Its progress is kept. */
+    suspend fun saveRepair(id: Long, title: String, area: String, priority: Priority, detail: String) {
+        if (title.isBlank()) throw EntryRefused("Enter what needs fixing")
+        db.withTransaction {
+            if (id == 0L) dao.insertRepairs(listOf(RepairEntity(0, title.trim(), area, priority, RepairStatus.Open, today(), detail.trim())))
+            else dao.updateRepair(repair(id).copy(title = title.trim(), area = area, priority = priority, detail = detail.trim()))
+            note(if (id == 0L) "Repair reported" else "Repair changed", "${title.trim()} · $area")
+        }
+    }
+
+    suspend fun startRepair(id: Long) = db.withTransaction {
+        val r = repair(id)
+        if (r.status != RepairStatus.Open) return@withTransaction
+        dao.updateRepair(r.copy(status = RepairStatus.InProgress))
+        note("Repair started", "${r.title} · ${r.area}")
+    }
+
+    /** A [cost] is added to this month's expenses, once for each repair. */
+    suspend fun completeRepair(id: Long, cost: Long) = db.withTransaction {
+        val r = repair(id)
+        if (r.status == RepairStatus.Complete) return@withTransaction
+        dao.updateRepair(r.copy(status = RepairStatus.Complete, completedOn = today()))
+        note("Repair completed", "${r.title} · ${r.area}")
+        if (cost > 0 && dao.costsOf(id) == 0) {
+            dao.insertExpenses(listOf(ExpenseEntity(0, r.title, "Repairs", r.area, today(), cost, repairId = id)))
+            note("Expense added", "${r.title} · ${money(cost)} RWF")
+        }
+    }
+
+    suspend fun reopenRepair(id: Long) = db.withTransaction {
+        val r = repair(id)
+        if (r.status != RepairStatus.Complete) return@withTransaction
+        dao.updateRepair(r.copy(status = RepairStatus.Open, completedOn = null))
+        note("Repair opened again", "${r.title} · ${r.area}")
+    }
+
+    private suspend fun repair(id: Long) = dao.repair(id) ?: throw EntryRefused("This repair no longer exists")
+
+    // --- Documents ---
+
+    suspend fun addDocument(name: String, kind: DocumentKind, tenantId: Long?, kept: KeptFile) {
+        if (name.isBlank()) throw EntryRefused("Enter a name")
+        db.withTransaction {
+            dao.insertDocument(DocumentEntity(0, name.trim(), kind, tenantId, today(), kept.file, kept.type))
+            note("Document added", listOfNotNull(name.trim(), tenantId?.let { dao.tenant(it)?.name }).joinToString(" · "))
+        }
+    }
+
+    suspend fun removeDocument(id: Long) = db.withTransaction {
+        val d = dao.document(id) ?: return@withTransaction
+        dao.deleteDocument(id)
+        note("Document removed", d.name)
+    }
+
     // --- Months ---
 
     /** Locks a finished month. Months close in order, so nothing earlier can change under a closed one. */
@@ -349,6 +446,12 @@ class Repository(private val db: DhDatabase, private val settings: Settings) {
     private suspend fun refuseIfClosedSince(month: YearMonth) {
         val last = dao.lastClosed() ?: return
         if (last >= month) throw EntryRefused("${last.label()} is closed. This can start from ${last.plusMonths(1).label()}")
+    }
+
+    /** For a date that can be before the app's first month: anything up to the last closed month is locked. */
+    private suspend fun refuseIfLocked(month: YearMonth) {
+        val last = dao.lastClosed() ?: return
+        if (last >= month) throw EntryRefused("${month.label()} is closed, so it can't be changed")
     }
 
     private suspend fun refuseIfClosed(month: YearMonth) {

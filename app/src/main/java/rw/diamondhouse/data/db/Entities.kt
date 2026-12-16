@@ -109,10 +109,11 @@ data class ExpenseEntity(
     val spentOn: LocalDate,
     val amount: Long,
     val repairId: Long? = null,
+    @ColumnInfo(defaultValue = "") val reference: String = "",
 )
 
 enum class RepairStatus { Open, InProgress, Complete }
-enum class Priority { Normal, High }
+enum class Priority { Normal, High, Urgent }
 
 @Entity(tableName = "repairs")
 data class RepairEntity(
@@ -123,6 +124,23 @@ data class RepairEntity(
     val status: RepairStatus,
     val reportedOn: LocalDate,
     val detail: String = "",
+    val completedOn: LocalDate? = null,
+)
+
+enum class DocumentKind { Agreement, Invoice, Receipt, Other }
+
+/** A file the manager attached. The file itself is in the app's own folder, and is not in the online copy. */
+@Entity(tableName = "documents")
+data class DocumentEntity(
+    @PrimaryKey(autoGenerate = true) val id: Long = 0,
+    val name: String,
+    val kind: DocumentKind,
+    /** Null when it is about the whole building. */
+    val tenantId: Long? = null,
+    val addedOn: LocalDate,
+    /** The file's name in the app's folder. */
+    val file: String,
+    val type: String,
 )
 
 /** Every change the manager makes, for Activity history. */

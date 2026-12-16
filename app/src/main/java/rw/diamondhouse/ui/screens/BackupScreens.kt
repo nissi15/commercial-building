@@ -141,6 +141,13 @@ fun LicenceScreen(problem: String?, back: () -> Unit, skip: (() -> Unit)?, enter
     }
 }
 
+/** What to show for the account. An address only appears on a phone that signed in before there were licence codes. */
+fun BackupState.licence(): String = when {
+    step == BackupStep.NotSetUp || step == BackupStep.SignedOut -> "No licence code yet"
+    email == Backup.LICENCE_LOGIN -> "Licence code entered"
+    else -> email
+}
+
 @Composable
 fun AccountScreen(
     state: BackupState, switch: (Boolean) -> Unit, signOut: ((String) -> Unit, () -> Unit) -> Unit, back: () -> Unit, open: (String) -> Unit,
@@ -168,7 +175,7 @@ fun AccountScreen(
             Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Glyph(Lucide.UserRound, 56.dp)
                 Text("Owner & manager", style = MaterialTheme.typography.headlineSmall)
-                Text(if (!signedIn) "No licence code yet" else if (state.email == Backup.LICENCE_LOGIN) "Licence code entered" else state.email, style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+                Text(state.licence(), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             }
         }
         SyncCard(state, switch, open)
