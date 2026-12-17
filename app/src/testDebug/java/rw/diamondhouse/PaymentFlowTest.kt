@@ -132,8 +132,8 @@ class PaymentFlowTest : WholeApp() {
 
     @Test fun moneyShowsWhatIsUnpaidForTheChosenMonth() {
         tapIcon("Money"); see("Unpaid"); see("2.1M"); see("18 Jan · MoMo")
-        tap("Dec 2026"); see("December 2026 is closed"); shot("17-money-closed")
-        tap("Jan 2027"); tap("Unpaid"); see("Payments due")
+        pickBar("December 2026"); see("December 2026 is closed"); shot("17-money-closed")
+        pickBar("January 2027"); tap("Unpaid"); see("Payments due")
     }
 
     @Test fun theCalendarSaysWhichMonthIsClosed() {
@@ -147,5 +147,11 @@ class PaymentFlowTest : WholeApp() {
         tap("Select all"); see("9 selected"); see("2,100,000 RWF"); shot("14-reminders")
         tap("Prepare messages"); see("9 private messages")
         app.onNodeWithText("Preview messages").assertIsDisplayed()
+    }
+
+    /** Money's month bars are named "December 2026, 9,950,000 RWF". */
+    private fun pickBar(month: String) {
+        app.onNode(androidx.compose.ui.test.hasContentDescription(month, substring = true) and hasClickAction()).performClick()
+        app.waitForIdle()
     }
 }

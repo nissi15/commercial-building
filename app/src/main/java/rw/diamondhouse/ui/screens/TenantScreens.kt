@@ -1,5 +1,7 @@
 package rw.diamondhouse.ui.screens
 
+import androidx.compose.animation.core.EaseInOutCubic
+import androidx.compose.animation.core.tween
 import android.content.Intent
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.core.Animatable
@@ -107,7 +109,8 @@ fun TenantScreen(books: Books, startId: Long, save: Save, back: () -> Unit, open
             t.id, label = "tenant card",
             transitionSpec = {
                 val way = if (forward) 1 else -1
-                (slideInHorizontally { it * way } + fadeIn()) togetherWith (slideOutHorizontally { -it * way } + fadeOut())
+                (slideInHorizontally(tween(320, easing = EaseInOutCubic)) { it * way } + fadeIn(tween(240))) togetherWith
+                    (slideOutHorizontally(tween(320, easing = EaseInOutCubic)) { -it * way } + fadeOut(tween(200)))
             },
         ) { id ->
             val shown = books.tenant(id) ?: t
@@ -155,7 +158,13 @@ private fun TenantCard(
         Dh.Accent, frame = true,
         padding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 26.dp),
         modifier = Modifier
-            .graphicsLayer { translationX = shift.value; rotationZ = shift.value / 90f }
+            .graphicsLayer {
+                // Moves in an arc: the further it goes sideways, the more it dips and tilts.
+                val reachFrac = shift.value / size.width
+                translationX = shift.value
+                translationY = reachFrac * reachFrac * 60.dp.toPx()
+                rotationZ = shift.value / 90f
+            }
             .draggable(
                 rememberDraggableState { d ->
                     // Past the first or last tenant it only gives a little, like a rubber band.

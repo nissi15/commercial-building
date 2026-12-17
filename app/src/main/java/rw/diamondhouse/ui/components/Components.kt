@@ -281,8 +281,10 @@ fun <T> ListCard(items: List<T>, empty: String = "No matching records", row: @Co
         }
         Column {
             items.forEachIndexed { i, item ->
-                if (i > 0) RowDivider()
-                row(item)
+                Column(Modifier.stagger(i)) {
+                    if (i > 0) RowDivider()
+                    row(item)
+                }
             }
         }
     }
@@ -320,10 +322,7 @@ fun <T> SortMenu(options: List<T>, selected: T, label: (T) -> String, onSelect: 
             Text(label(selected), style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight(600)))
             Icon(Lucide.ChevronDown, null, tint = Dh.Text, modifier = Modifier.size(16.dp))
         }
-        DropdownMenu(
-            expanded = open, onDismissRequest = { open = false },
-            shape = RoundedCornerShape(18.dp), containerColor = Color.White,
-        ) {
+        DhMenu(open, { open = false }) {
             options.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(label(option), style = MaterialTheme.typography.bodyLarge) },

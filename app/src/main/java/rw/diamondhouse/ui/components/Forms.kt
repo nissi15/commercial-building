@@ -201,7 +201,7 @@ fun <T> ChoiceRow(icon: ImageVector, label: String, options: List<T>, selected: 
     var open by remember { mutableStateOf(false) }
     FieldRow(icon, label, onClick = { open = true }) {
         FieldValue(text(selected))
-        DropdownMenu(open, { open = false }, shape = RoundedCornerShape(18.dp), containerColor = Color.White) {
+        DhMenu(open, { open = false }) {
             options.forEach { o ->
                 DropdownMenuItem(
                     text = { Text(text(o), style = MaterialTheme.typography.bodyLarge) },
@@ -390,7 +390,7 @@ fun FocusDialog(
         Column(
             Modifier.fillMaxWidth().padding(horizontal = 14.dp).imePadding()
                 .graphicsLayer {
-                    val k = 0.9f + 0.1f * pop.value
+                    val k = 0.95f + 0.05f * pop.value
                     scaleX = k; scaleY = k; alpha = pop.value.coerceIn(0f, 1f)
                 }
                 .clip(RoundedCornerShape(28.dp)).background(Dh.Canvas)

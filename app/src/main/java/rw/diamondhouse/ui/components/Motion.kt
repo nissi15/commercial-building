@@ -1,5 +1,24 @@
 package rw.diamondhouse.ui.components
 
+import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.foundation.layout.Column
+import androidx.compose.animation.core.EaseInOutCubic
+import androidx.compose.animation.core.MutableTransitionState
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.shadow
+import androidx.compose.ui.unit.IntRect
+import androidx.compose.ui.unit.LayoutDirection
+import androidx.compose.ui.window.Popup
+import androidx.compose.ui.window.PopupPositionProvider
+import androidx.compose.ui.window.PopupProperties
+import kotlin.math.abs
 import androidx.compose.ui.draw.blur
 import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.draw.drawWithContent
@@ -120,6 +139,7 @@ fun SlideToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Mo
     val scope = rememberCoroutineScope()
     val haptics = LocalHapticFeedback.current
     val knob = remember { Animatable(0f) }
+    val stretch = remember { Animatable(1f) }
     var width by remember { mutableIntStateOf(0) }
     val inset = with(LocalDensity.current) { 4.dp.toPx() }
     val size = with(LocalDensity.current) { 43.dp.toPx() }
@@ -139,17 +159,28 @@ fun SlideToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Mo
             style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1,
         )
         Box(
-            Modifier.offset { IntOffset((inset + knob.value).roundToInt(), 0) }.size(43.dp).clip(CircleShape).background(if (danger) Color.White else Dh.Accent)
+            Modifier.offset { IntOffset((inset + knob.value).roundToInt(), 0) }.size(43.dp)
+                .graphicsLayer {
+                    // Squash and stretch: wider and flatter while moving, round again at rest.
+                    val s = (stretch.value + abs(knob.velocity) / 9000f).coerceAtMost(1.35f)
+                    scaleX = s; scaleY = 1f / s
+                }
+                .clip(CircleShape).background(if (danger) Color.White else Dh.Accent)
                 .draggable(
                     rememberDraggableState { d ->
                         scope.launch {
                             val past = knob.value > end || knob.value < 0f
                             knob.snapTo((knob.value + d * if (past) 0.3f else 1f).coerceIn(-size * 0.4f, end + size * 0.5f))
                         }
+                        // Stretch along the way it moves, more the faster it goes.
+                        scope.launch { stretch.snapTo((1f + abs(d) / 45f).coerceAtMost(1.32f)) }
                     },
                     Orientation.Horizontal,
                     onDragStopped = {
+                        scope.launch { stretch.animateTo(1f, spring(0.35f, 600f)) }
                         if (knob.value > end * 0.85f) {
+                            // A small pull back first, then it snaps to the end.
+                            knob.animateTo(knob.value - size * 0.12f, tween(90, easing = EaseInOutCubic))
                             knob.animateTo(end, spring(Spring.DampingRatioMediumBouncy))
                             confirm()
                             // Back to the start in case the page stays, for example after an error.
@@ -180,7 +211,7 @@ fun BoxScope.ToastHost(message: MutableState<Pair<String, Long>?>) {
         // Like a phone's top island: a small black pill at the top grows out into the message.
         Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp).clip(CircleShape),
         enter = expandIn(spring(0.7f, 380f), Alignment.Center) { IntSize(it.width / 3, it.height * 3 / 4) } + fadeIn(tween(90)),
-        exit = shrinkOut(tween(220), Alignment.Center) { IntSize(it.width / 3, it.height * 3 / 4) } + fadeOut(tween(200, 60)),
+        exit = shrinkOut(tween(220, easing = EaseInOutCubic), Alignment.Center) { IntSize(it.width / 3, it.height * 3 / 4) } + fadeOut(tween(200, 60)),
     ) {
         Row(
             Modifier.clip(CircleShape).background(Dh.Ink).padding(start = 7.dp, end = 18.dp, top = 7.dp, bottom = 7.dp)
@@ -232,5 +263,48 @@ fun CrossfadeIcon(icon: ImageVector?, tint: Color, modifier: Modifier = Modifier
             val blur by transition.animateDp(label = "blur") { if (it == EnterExitState.Visible) 0.dp else 4.dp }
             Icon(shown, null, tint = tint, modifier = modifier.blur(blur))
         }
+    }
+}
+
+/** List rows come in one after another, 50 ms apart, rising a little. Rows past the 12th just appear. */
+@Composable
+fun Modifier.stagger(index: Int): Modifier {
+    val shown = remember { Animatable(if (index >= 12) 1f else 0f) }
+    LaunchedEffect(Unit) {
+        if (index < 12) { delay(index * 50L); shown.animateTo(1f, tween(280, easing = EaseInOutCubic)) }
+    }
+    return graphicsLayer { alpha = shown.value; translationY = (1f - shown.value) * 10.dp.toPx() }
+}
+
+/** A dropdown that opens in 200 ms from 95 % size and closes in 150 ms. Opens below its anchor. */
+@Composable
+fun DhMenu(expanded: Boolean, onDismiss: () -> Unit, alignEnd: Boolean = true, content: @Composable ColumnScope.() -> Unit) {
+    val state = remember { MutableTransitionState(false) }
+    state.targetState = expanded
+    if (!state.currentState && !state.targetState && state.isIdle) return
+    val gap = with(LocalDensity.current) { 6.dp.roundToPx() }
+    val origin = TransformOrigin(if (alignEnd) 1f else 0f, 0f)
+    Popup(popupPositionProvider = remember(alignEnd, gap) { BelowAnchor(alignEnd, gap) }, onDismissRequest = onDismiss, properties = PopupProperties(focusable = true)) {
+        AnimatedVisibility(
+            state,
+            enter = fadeIn(tween(200, easing = EaseInOutCubic)) + scaleIn(tween(200, easing = EaseInOutCubic), initialScale = 0.95f, transformOrigin = origin),
+            exit = fadeOut(tween(150, easing = EaseInOutCubic)) + scaleOut(tween(150, easing = EaseInOutCubic), targetScale = 0.95f, transformOrigin = origin),
+        ) {
+            Column(
+                Modifier.padding(6.dp).shadow(14.dp, RoundedCornerShape(18.dp), ambientColor = Dh.ShadowAmbient, spotColor = Dh.ShadowSpot)
+                    .clip(RoundedCornerShape(18.dp)).background(Color.White).width(IntrinsicSize.Max).widthIn(min = 180.dp)
+                    .heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
+                content = content,
+            )
+        }
+    }
+}
+
+private class BelowAnchor(val end: Boolean, val gap: Int) : PopupPositionProvider {
+    override fun calculatePosition(anchorBounds: IntRect, windowSize: IntSize, layoutDirection: LayoutDirection, popupContentSize: IntSize): IntOffset {
+        val x = if (end) anchorBounds.right - popupContentSize.width else anchorBounds.left
+        var y = anchorBounds.bottom + gap
+        if (y + popupContentSize.height > windowSize.height) y = anchorBounds.top - popupContentSize.height - gap
+        return IntOffset(x.coerceIn(0, maxOf(0, windowSize.width - popupContentSize.width)), y.coerceAtLeast(0))
     }
 }

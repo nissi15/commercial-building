@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.screens
 
+import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.spring
@@ -110,7 +111,11 @@ fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: ()
                 // Only a label, unless the manager has to choose a building.
                 Box(if (backup.asks) Modifier.pressable { open(Routes.BACKUP) } else Modifier) { Tag(text, tone, icon, onDark = true) }
             }
-            AnimatedVisibility(picking, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+            AnimatedVisibility(
+                picking,
+                enter = expandVertically(tween(220, easing = EaseInOutCubic)) + fadeIn(tween(200)),
+                exit = shrinkVertically(tween(160, easing = EaseInOutCubic)) + fadeOut(tween(150)),
+            ) {
                 Column(Modifier.padding(top = 12.dp)) {
                     books.months.reversed().forEach { m ->
                         Row(
@@ -284,7 +289,8 @@ private fun BellButton(dot: Boolean, onClick: () -> Unit) {
     LaunchedEffect(dot) {
         if (dot) {
             delay(500)
-            for (angle in listOf(16f, -13f, 9f, -6f, 3f, 0f)) swing.animateTo(angle, tween(85))
+            // A small tilt the other way first, then the ring.
+            for (angle in listOf(-5f, 16f, -13f, 9f, -6f, 3f, 0f)) swing.animateTo(angle, tween(85))
         }
     }
     Box(Modifier.size(44.dp).clip(CircleShape).background(Dh.Circle).pressable(onClick), contentAlignment = Alignment.Center) {
@@ -307,10 +313,16 @@ private fun BellButton(dot: Boolean, onClick: () -> Unit) {
 private fun AlertsIsland(alerts: List<Alert>, close: () -> Unit, open: (String) -> Unit) {
     val grow = remember { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 320f)) }
+    val wind = remember { Animatable(1f) }
+    LaunchedEffect(Unit) {
+        // Anticipation: the pill tightens a little, then grows out.
+        wind.animateTo(0.92f, tween(90, easing = EaseInOutCubic))
+        launch { wind.animateTo(1f, spring(0.6f, 500f)) }
+        grow.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 320f))
+    }
     val shut: (String?) -> Unit = { route ->
         scope.launch {
-            grow.animateTo(0f, tween(200))
+            grow.animateTo(0f, tween(220, easing = EaseInOutCubic))
             close()
             route?.let(open)
         }
@@ -332,6 +344,7 @@ private fun AlertsIsland(alerts: List<Alert>, close: () -> Unit, open: (String) 
                         val h = (start + (placed.height - start) * p).roundToInt().coerceAtLeast(0)
                         layout(placed.width, h) { placed.place(0, 0) }
                     }
+                    .graphicsLayer { scaleX = wind.value; scaleY = wind.value; transformOrigin = TransformOrigin(0.5f, 0f) }
                     .clip(RoundedCornerShape(19.dp + 9.dp * p.coerceIn(0f, 1f)))
                     .background(Dh.Ink)
                     .clickable(remember { MutableInteractionSource() }, null) {},
