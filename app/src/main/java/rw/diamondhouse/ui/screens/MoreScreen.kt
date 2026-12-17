@@ -7,6 +7,10 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -23,11 +27,15 @@ import rw.diamondhouse.ui.components.Note
 private data class Entry(val title: String, val icon: ImageVector, val value: String? = null, val subtitle: String? = null)
 
 @Composable
-fun MoreScreen(books: Books, backup: BackupState, switch: (Boolean) -> Unit, open: (String) -> Unit) {
+fun MoreScreen(
+    books: Books, backup: BackupState, switch: (Boolean) -> Unit, signOut: ((String) -> Unit, () -> Unit) -> Unit, open: (String) -> Unit,
+) {
+    var account by rememberSaveable { mutableStateOf(false) }
+    if (account) AccountPanel(backup, switch, signOut, { account = false }, open)
     TabPage {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Settings", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            CircleButton(Lucide.UserRound, "Account", { open(Routes.ACCOUNT) })
+            CircleButton(Lucide.UserRound, "Account", { account = true })
         }
         Section("Building", listOf(
             Entry("Rooms", Lucide.DoorOpen, books.rooms.size.toString()),

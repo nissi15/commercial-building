@@ -82,6 +82,9 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import rw.diamondhouse.domain.Phone
 import rw.diamondhouse.ui.icons.Lucide
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.layout.layout
 import rw.diamondhouse.ui.theme.Dh
 import java.time.Instant
 import java.time.LocalDate
@@ -419,6 +422,81 @@ fun DimBehind(amount: Float = 0.55f) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
                 w.attributes = w.attributes.apply { blurBehindRadius = 90 }
+            }
+        }
+    }
+}
+
+/**
+ * A panel that grows out of a round button in the top right corner, the way the bell opens in the
+ * reference video. It starts as a small round shape over the button, stretches left and down to
+ * nearly the whole screen while the app behind dims, then its words fade in. Closing runs back the
+ * same way. [content] gets `shut`, which closes the panel and then runs what it is given.
+ */
+@Composable
+fun CornerPanel(
+    title: String,
+    close: () -> Unit,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.(shut: (then: () -> Unit) -> Unit) -> Unit,
+) {
+    val grow = remember { androidx.compose.animation.core.Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    var closing by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        grow.animateTo(1f, androidx.compose.animation.core.spring(dampingRatio = 0.8f, stiffness = 260f))
+    }
+    val shut: (() -> Unit) -> Unit = { then ->
+        if (!closing) {
+            closing = true
+            scope.launch {
+                grow.animateTo(0f, androidx.compose.animation.core.tween(240, easing = androidx.compose.animation.core.EaseInOutCubic))
+                close(); then()
+            }
+        }
+    }
+    Dialog({ shut {} }, DialogProperties(usePlatformDefaultWidth = false)) {
+        DimBehind(0.45f)
+        androidx.compose.foundation.layout.BoxWithConstraints(
+            Modifier.fillMaxSize()
+                .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) { shut {} }
+                .padding(start = 12.dp, end = 12.dp, top = 8.dp, bottom = 12.dp),
+            contentAlignment = Alignment.TopEnd,
+        ) {
+            val full = maxWidth
+            val tallest = maxHeight
+            val start = 44.dp
+            val p = grow.value
+            val corner = 22.dp + 8.dp * p.coerceIn(0f, 1f)
+            Box(
+                Modifier
+                    .layout { m, c ->
+                        val w = (start + (full - start) * p.coerceAtLeast(0f)).roundToPx().coerceAtMost(c.maxWidth)
+                        val placed = m.measure(c.copy(minWidth = 0, maxWidth = full.roundToPx(), maxHeight = tallest.roundToPx()))
+                        val h = (start.toPx() + (placed.height - start.toPx()) * p).toInt().coerceIn(0, placed.height.coerceAtLeast(start.roundToPx()))
+                        layout(w, h) { placed.place(w - placed.width, 0) }
+                    }
+                    .layeredShadow(RoundedCornerShape(corner), 1.6f)
+                    .clip(RoundedCornerShape(corner))
+                    .background(Dh.Canvas)
+                    .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {},
+            ) {
+                Column(
+                    Modifier.width(full).heightIn(max = tallest)
+                        .graphicsLayer { alpha = ((p - 0.45f) / 0.55f).coerceIn(0f, 1f) }
+                        .verticalScroll(rememberScrollState())
+                        .padding(start = 18.dp, end = 12.dp, top = 12.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(11.dp),
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Column(Modifier.weight(1f).padding(top = 6.dp)) {
+                            Text(title, style = MaterialTheme.typography.headlineLarge)
+                            if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium)
+                        }
+                        CircleButton(Lucide.X, "Close", { shut {} })
+                    }
+                    Column(Modifier.padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) { content(shut) }
+                }
             }
         }
     }

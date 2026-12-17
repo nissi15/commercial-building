@@ -78,7 +78,7 @@ class BackupTest {
 
     @Test fun onlyTheRealBuildingIsSentAndOnlyWhenItChanged() = runBlocking {
         repository.seedIfEmpty()
-        refused("This licence code is wrong") { backup.signIn("manager@diamondhouse.example", "wrong") }
+        refused("This email or password is wrong") { backup.signIn("manager@diamondhouse.example", "wrong") }
         assertEquals(BackupStep.SignedOut, step)
         backup.signIn("manager@diamondhouse.example", "right")
         assertEquals(BackupStep.Sample, step)
@@ -146,7 +146,7 @@ class BackupTest {
         server.loginEnded = true
         val restarted = phone(); repository.addRoom("B1")
         assertTrue(restarted.sync()); assertEquals(BackupStep.SignedOut, restarted.state.value.step)
-        assertEquals("Enter your licence code again to keep syncing", restarted.state.value.problem)
+        assertEquals("Sign in again to keep syncing", restarted.state.value.problem)
         assertEquals(listOf("Shop One", "Shop Two"), names())
         server.loginEnded = false
         restarted.signIn("manager@diamondhouse.example", "right"); assertEquals(BackupStep.Saved, restarted.state.value.step)

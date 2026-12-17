@@ -8,6 +8,9 @@ import java.time.LocalDate
 import rw.diamondhouse.domain.TenantRow
 import rw.diamondhouse.ui.components.FormSheet
 import rw.diamondhouse.ui.components.ListCard
+import rw.diamondhouse.ui.components.Glyph
+import rw.diamondhouse.ui.components.CornerPanel
+import androidx.compose.ui.text.style.TextAlign
 import rw.diamondhouse.ui.components.ListRow
 import rw.diamondhouse.ui.components.Note
 import rw.diamondhouse.ui.components.dateText
@@ -323,83 +326,22 @@ private fun BellButton(dot: Boolean, onClick: () -> Unit) {
 }
 
 /**
- * The notifications, opening like a phone's top island: a small black pill at the top grows
- * wide and tall into a panel, then its words fade in. It shrinks back the same way.
+ * The bell's panel. It grows out of the bell in the top right corner, like the reference video,
+ * and lists what needs the manager. Tapping a row closes the panel, then opens that page.
  */
 @Composable
 private fun AlertsIsland(alerts: List<Alert>, close: () -> Unit, open: (String) -> Unit) {
-    val grow = remember { Animatable(0f) }
-    val scope = rememberCoroutineScope()
-    val wind = remember { Animatable(1f) }
-    LaunchedEffect(Unit) {
-        // Anticipation: the pill tightens a little, then grows out.
-        wind.animateTo(0.92f, tween(90, easing = EaseInOutCubic))
-        launch { wind.animateTo(1f, spring(0.6f, 500f)) }
-        grow.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 320f))
-    }
-    val shut: (String?) -> Unit = { route ->
-        scope.launch {
-            grow.animateTo(0f, tween(220, easing = EaseInOutCubic))
-            close()
-            route?.let(open)
-        }
-    }
-    Dialog({ shut(null) }, DialogProperties(usePlatformDefaultWidth = false)) {
-        DimBehind(0.45f)
-        BoxWithConstraints(
-            Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { shut(null) }.padding(top = 10.dp),
-            contentAlignment = Alignment.TopCenter,
-        ) {
-            val full = maxWidth - 28.dp
-            val p = grow.value
-            Box(
-                Modifier
-                    .width(130.dp + (full - 130.dp) * p)
-                    .layout { m, c ->
-                        val placed = m.measure(c)
-                        val start = 38.dp.roundToPx()
-                        val h = (start + (placed.height - start) * p).roundToInt().coerceAtLeast(0)
-                        layout(placed.width, h) { placed.place(0, 0) }
-                    }
-                    .graphicsLayer { scaleX = wind.value; scaleY = wind.value; transformOrigin = TransformOrigin(0.5f, 0f) }
-                    .clip(RoundedCornerShape(19.dp + 9.dp * p.coerceIn(0f, 1f)))
-                    .background(Dh.Ink)
-                    .clickable(remember { MutableInteractionSource() }, null) {},
-                contentAlignment = Alignment.TopCenter,
-            ) {
-                Column(
-                    Modifier.requiredWidth(full).graphicsLayer { alpha = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f) }
-                        .padding(horizontal = 18.dp, vertical = 16.dp),
-                    verticalArrangement = Arrangement.spacedBy(4.dp),
-                ) {
-                    Text(
-                        if (alerts.isEmpty()) "All caught up" else "Needs attention",
-                        style = MaterialTheme.typography.titleMedium, color = Color.White,
-                        modifier = Modifier.padding(bottom = 6.dp),
-                    )
-                    if (alerts.isEmpty()) IslandRow(Lucide.Check, "Nothing needs you right now", "Late rent, repairs and agreements show here", null)
-                    alerts.forEach { a -> IslandRow(a.icon, a.title, a.detail) { shut(a.route) } }
-                }
+    CornerPanel("Notifications", close, if (alerts.isEmpty()) "All caught up" else "${alerts.size} need you") { shut ->
+        if (alerts.isEmpty()) DhCard(Modifier.fillMaxWidth()) {
+            Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Glyph(Lucide.Check, 52.dp)
+                Text("Nothing needs you right now", style = MaterialTheme.typography.titleMedium)
+                Text("Late rent, repairs and agreements show here", style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
             }
+        } else {
+            Text("Needs attention", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+            ListCard(alerts) { a -> ListRow(a.title, a.detail, a.icon, onClick = { shut { open(a.route) } }, chevron = true) }
         }
-    }
-}
-
-@Composable
-private fun IslandRow(icon: ImageVector, title: String, detail: String, onClick: (() -> Unit)?) {
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
-            .then(if (onClick != null) Modifier.pressable(onClick) else Modifier).padding(vertical = 8.dp),
-        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
-    ) {
-        Box(Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
-            Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
-        }
-        Column(Modifier.weight(1f)) {
-            Text(title, style = MaterialTheme.typography.labelLarge, color = Color.White)
-            Text(detail, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
-        }
-        if (onClick != null) Icon(Lucide.ChevronRight, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
     }
 }
 

@@ -76,6 +76,7 @@ object Lucide {
     val ListChecks: ImageVector by lazy { lucide("ListChecks", "m3 17 2 2 4-4", "m3 7 2 2 4-4", "M13 6h8", "M13 12h8", "M13 18h8") }
     val Lock: ImageVector by lazy { lucide("Lock", "M5 11h14a2 2 0 0 1 2 2v7a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-7a2 2 0 0 1 2 -2Z", "M7 11V7a5 5 0 0 1 10 0v4") }
     val LockKeyhole: ImageVector by lazy { lucide("LockKeyhole", "M11 16a1 1 0 1 0 2 0a1 1 0 1 0 -2 0", "M5 10h14a2 2 0 0 1 2 2v8a2 2 0 0 1 -2 2h-14a2 2 0 0 1 -2 -2v-8a2 2 0 0 1 2 -2Z", "M7 10V7a5 5 0 0 1 10 0v3") }
+    val Mail: ImageVector by lazy { lucide("Mail", "m22 7-8.991 5.727a2 2 0 0 1-2.009 0L2 7", "M4 4h16a2 2 0 0 1 2 2v12a2 2 0 0 1 -2 2h-16a2 2 0 0 1 -2 -2v-12a2 2 0 0 1 2 -2Z") }
     val MessageCircle: ImageVector by lazy { lucide("MessageCircle", "M7.9 20A9 9 0 1 0 4 16.1L2 22Z") }
     val MessageSquare: ImageVector by lazy { lucide("MessageSquare", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z") }
     val MessageSquareMore: ImageVector by lazy { lucide("MessageSquareMore", "M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z", "M8 10h.01", "M12 10h.01", "M16 10h.01") }

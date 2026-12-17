@@ -145,20 +145,7 @@ class Backup(
         prefs.edit().putLong("revision", revision).putString("digest", digest).putLong("savedAt", System.currentTimeMillis()).commit()
     }
 
-    /**
-     * The manager types only a licence code. It is the password of one fixed login made in Supabase.
-     * A code given out in capitals also works typed in small letters.
-     */
-    suspend fun enterCode(code: String) {
-        val typed = code.filterNot(Char::isWhitespace)
-        try {
-            signIn(LICENCE_LOGIN, typed)
-        } catch (e: EntryRefused) {
-            if (e.message != WRONG_CODE || typed == typed.uppercase()) throw e
-            signIn(LICENCE_LOGIN, typed.uppercase())
-        }
-    }
-
+    /** Signs in with the email and password of the manager's login in Supabase. */
     suspend fun signIn(email: String, password: String) {
         oneAtATime.withLock {
             val new = withContext(Dispatchers.IO) {
@@ -167,7 +154,7 @@ class Backup(
                 } catch (e: CloudRefused) {
                     throw EntryRefused(
                         when {
-                            e.message == "email_not_confirmed" -> "This licence code isn't switched on yet"
+                            e.message == "email_not_confirmed" -> "This email isn't confirmed yet. Open the link that was sent to it"
                             e.status == 400 -> WRONG_CODE
                             else -> answered(e)
                         },
@@ -292,11 +279,9 @@ class Backup(
     }
 
     companion object {
-        /** Not a real address: nothing is ever sent to it. */
-        const val LICENCE_LOGIN = "manager@diamondhouse.example"
-        private const val WRONG_CODE = "This licence code is wrong"
+        private const val WRONG_CODE = "This email or password is wrong"
         private const val CHANGED = "CHANGED_ELSEWHERE"
         const val NO_INTERNET = "Can't reach the online backup. Check the internet"
-        private const val SIGN_IN_AGAIN = "Enter your licence code again to keep syncing"
+        private const val SIGN_IN_AGAIN = "Sign in again to keep syncing"
     }
 }

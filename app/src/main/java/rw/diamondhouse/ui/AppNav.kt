@@ -59,11 +59,10 @@ import androidx.navigation.compose.rememberNavController
 import rw.diamondhouse.data.BackupStep
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.components.pressable
-import rw.diamondhouse.ui.screens.AccountScreen
 import rw.diamondhouse.ui.screens.AgreementScreen
 import rw.diamondhouse.ui.screens.BackupScreen
 import rw.diamondhouse.ui.screens.RestoreScreen
-import rw.diamondhouse.ui.screens.LicenceScreen
+import rw.diamondhouse.ui.screens.SignInScreen
 import rw.diamondhouse.ui.screens.AgreementsScreen
 import rw.diamondhouse.ui.screens.ArchiveScreen
 import rw.diamondhouse.ui.screens.ChangeRentScreen
@@ -130,7 +129,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
     var welcomed by rememberSaveable { mutableStateOf(vm.settings.welcomed || online.step != BackupStep.SignedOut) }
     if (!welcomed) {
         val enter = { vm.settings.welcomed = true; welcomed = true }
-        LicenceScreen(online.problem, {}, enter, { code, error, done -> vm.online(error, done) { enterCode(code) } }, { justSignedIn = true; enter() })
+        SignInScreen(online.problem, online.email.takeIf { it.isNotEmpty() }, {}, enter, { email, password, error, done -> vm.online(error, done) { signIn(email, password) } }, { justSignedIn = true; enter() })
         return
     }
     val nav = rememberNavController()
@@ -162,7 +161,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             page(Routes.HOME) { b, _ -> HomeScreen(b, online, period.takeIf { it.isNotEmpty() }?.let(YearMonth::parse), { period = "" }, { m -> period = if (m == b.current.month) "" else m.toString() }, open, vm.settings.reminderTemplate, { vm.settings.reminderTemplate = it }) }
             page(Routes.TENANTS) { b, _ -> TenantsScreen(b, open) }
             page(Routes.MONEY) { b, _ -> MoneyScreen(b, open) }
-            page(Routes.MORE) { b, _ -> MoreScreen(b, online, switch, open) }
+            page(Routes.MORE) { b, _ -> MoreScreen(b, online, switch, { error, done -> vm.online(error, done) { signOut() } }, open) }
 
             page(Routes.PICK) { b, _ -> PickTenantScreen(b, back, open) }
             page(Routes.PAY, number("id")) { b, a ->
@@ -243,9 +242,8 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                 if (read == null) LaunchedEffect(Unit) { back() }
                 else ImportReviewScreen(b, read, sample, vm::changeImportRow, vm.save, back, toTenants)
             }
-            page(Routes.ACCOUNT) { _, _ -> AccountScreen(online, switch, { error, done -> vm.online(error, done) { signOut() } }, back, open) }
             page(Routes.SIGN_IN) { _, _ ->
-                LicenceScreen(online.problem, back, null, { code, error, done -> vm.online(error, done) { enterCode(code) } }) {
+                SignInScreen(online.problem, online.email.takeIf { it.isNotEmpty() }, back, null, { email, password, error, done -> vm.online(error, done) { signIn(email, password) } }) {
                     back()
                     if (vm.backup.state.value.asks) open(Routes.BACKUP)
                 }

@@ -16,6 +16,10 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.foundation.layout.Row
+import rw.diamondhouse.ui.components.CornerPanel
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import rw.diamondhouse.data.Backup
@@ -108,21 +112,28 @@ private class Work {
     }
 }
 
-/** The licence code, typed once on each phone. [skip] is there only the first time the app is opened. */
+/** Sign in with an email and password, once on each phone. [skip] is there only the first time the app is opened. */
 @Composable
-fun LicenceScreen(problem: String?, back: () -> Unit, skip: (() -> Unit)?, enter: (String, (String) -> Unit, () -> Unit) -> Unit, done: () -> Unit) {
-    // Not saved with the screen: a code must never be written to the phone.
-    var code by remember { mutableStateOf("") }
+fun SignInScreen(
+    problem: String?, lastEmail: String?, back: () -> Unit, skip: (() -> Unit)?,
+    enter: (String, String, (String) -> Unit, () -> Unit) -> Unit, done: () -> Unit,
+) {
+    var email by rememberSaveable { mutableStateOf(lastEmail.orEmpty()) }
+    // Not saved with the screen: a password must never be written to the phone.
+    var password by remember { mutableStateOf("") }
     val work = remember { Work() }
     SubPage(
         back, showBack = skip == null,
         bottom = {
             (work.error ?: problem)?.let { Note(it, error = true) }
-            PrimaryButton(if (work.busy) "Checking…" else "Continue", {
-                if (code.isBlank()) work.error = "Enter your licence code"
-                else work.start({ e, d -> enter(code, e, d) }, done)
+            PrimaryButton(if (work.busy) "Signing in…" else "Sign in", {
+                when {
+                    email.isBlank() -> work.error = "Enter your email"
+                    password.isEmpty() -> work.error = "Enter your password"
+                    else -> work.start({ e, d -> enter(email.trim(), password, e, d) }, done)
+                }
             }, icon = Lucide.ArrowRight)
-            if (skip != null) PrimaryButton("Use without a code", skip, style = ButtonStyle.Alt)
+            if (skip != null) PrimaryButton("Use without signing in", skip, style = ButtonStyle.Alt)
         },
     ) {
         if (skip != null) Column(
@@ -134,53 +145,57 @@ fun LicenceScreen(problem: String?, back: () -> Unit, skip: (() -> Unit)?, enter
             Text("Diamond House", style = MaterialTheme.typography.headlineLarge)
             Text("Owner & manager", style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(18.dp))
-        } else ScreenTitle("Licence code")
-        // The password keyboard doesn't learn the code or offer it in other apps.
-        FormCard { TextRow(Lucide.LockKeyhole, "Licence code", code, { code = it.take(64); work.error = null }, "Type your code", KeyboardType.Password) }
-        Note("The code turns on sync, so your building is also saved online in case the phone is lost. Without it, the app works on this phone only.")
+        } else ScreenTitle("Sign in")
+        FormCard {
+            TextRow(Lucide.Mail, "Email", email, { email = it.take(120); work.error = null }, "you@example.com", KeyboardType.Email)
+            // The password keyboard doesn't learn it or offer it in other apps.
+            TextRow(Lucide.LockKeyhole, "Password", password, { password = it.take(128); work.error = null }, "Your password", KeyboardType.Password, PasswordVisualTransformation())
+        }
+        Note("Signing in turns on sync, so your building is also saved online in case the phone is lost. Without it, the app works on this phone only.")
     }
 }
 
-/** What to show for the account. An address only appears on a phone that signed in before there were licence codes. */
-fun BackupState.licence(): String = when {
-    step == BackupStep.NotSetUp || step == BackupStep.SignedOut -> "No licence code yet"
-    email == Backup.LICENCE_LOGIN -> "Licence code entered"
+/** Who is signed in, for the account panel. */
+fun BackupState.who(): String = when (step) {
+    BackupStep.NotSetUp, BackupStep.SignedOut -> "Not signed in"
     else -> email
 }
 
+/**
+ * The account, opened from Settings. It grows out of the account button like the bell's panel on Home:
+ * who is signed in, the sync switch, older copies, and signing in or out.
+ */
 @Composable
-fun AccountScreen(
-    state: BackupState, switch: (Boolean) -> Unit, signOut: ((String) -> Unit, () -> Unit) -> Unit, back: () -> Unit, open: (String) -> Unit,
+fun AccountPanel(
+    state: BackupState, switch: (Boolean) -> Unit, signOut: ((String) -> Unit, () -> Unit) -> Unit, close: () -> Unit, open: (String) -> Unit,
 ) {
     val work = remember { Work() }
     var sure by rememberSaveable { mutableStateOf(false) }
     val signedIn = state.step != BackupStep.NotSetUp && state.step != BackupStep.SignedOut
-    SubPage(
-        back, focus = sure,
-        bottom = when {
-            state.step == BackupStep.SignedOut -> { { PrimaryButton("Enter licence code", { open(Routes.SIGN_IN) }, icon = Lucide.ArrowRight) } }
-            signedIn -> { {
-                work.error?.let { Note(it, error = true) }
-                if (sure) {
-                    Note(if (state.step == BackupStep.Saved) "The building stays on this phone, but changes won't be synced." else "The last changes may not be online yet. They stay on this phone.")
-                    PrimaryButton("Yes, remove it", { work.start(signOut) { sure = false } }, style = ButtonStyle.Danger)
-                    PrimaryButton("Cancel", { sure = false }, style = ButtonStyle.Alt)
-                } else PrimaryButton(if (state.email == Backup.LICENCE_LOGIN) "Remove licence code" else "Sign out of this email", { sure = true }, style = ButtonStyle.Alt)
-            } }
-            else -> null
-        },
-    ) {
-        ScreenTitle("Account")
+    CornerPanel("Account", close) { shut ->
+        val go: (String) -> Unit = { route -> shut { open(route) } }
         DhCard(Modifier.fillMaxWidth()) {
-            Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Glyph(Lucide.UserRound, 56.dp)
-                Text("Owner & manager", style = MaterialTheme.typography.headlineSmall)
-                Text(state.licence(), style = MaterialTheme.typography.bodyMedium, textAlign = TextAlign.Center)
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                Glyph(Lucide.UserRound, 52.dp)
+                Column(Modifier.weight(1f)) {
+                    Text("Owner & manager", style = MaterialTheme.typography.titleMedium)
+                    Text(state.who(), style = MaterialTheme.typography.bodyMedium, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
-        SyncCard(state, switch, open)
+        SyncCard(state, switch, go)
         if (!state.asks && state.step != BackupStep.Off && state.copies.isNotEmpty()) ListCard(listOf(Unit)) {
-            ListRow("Older copies", "Go back to an earlier day", Lucide.History, onClick = { open(Routes.BACKUP) }, chevron = true)
+            ListRow("Older copies", "Go back to an earlier day", Lucide.History, onClick = { go(Routes.BACKUP) }, chevron = true)
+        }
+        work.error?.let { Note(it, error = true) }
+        when {
+            state.step == BackupStep.SignedOut -> PrimaryButton("Sign in", { go(Routes.SIGN_IN) }, icon = Lucide.ArrowRight)
+            signedIn && sure -> {
+                Note(if (state.step == BackupStep.Saved) "The building stays on this phone, but changes won't be synced." else "The last changes may not be online yet. They stay on this phone.")
+                PrimaryButton("Yes, sign out", { work.start(signOut) { sure = false } }, style = ButtonStyle.Danger)
+                PrimaryButton("Cancel", { sure = false }, style = ButtonStyle.Alt)
+            }
+            signedIn -> PrimaryButton("Sign out", { sure = true }, style = ButtonStyle.Alt)
         }
     }
 }
