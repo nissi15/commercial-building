@@ -1,5 +1,31 @@
 package rw.diamondhouse.ui.screens
 
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.unit.sp
+import rw.diamondhouse.domain.LeaseState
+import rw.diamondhouse.domain.TenantRow
+import rw.diamondhouse.ui.Save
+import rw.diamondhouse.ui.components.Segmented
+import rw.diamondhouse.ui.components.StackedCard
+import rw.diamondhouse.ui.components.pressable
+import rw.diamondhouse.ui.components.reveal
+import rw.diamondhouse.ui.theme.Dh
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -39,57 +65,116 @@ import rw.diamondhouse.ui.components.rwf
 import rw.diamondhouse.ui.icons.Lucide
 
 @Composable
-fun TenantScreen(books: Books, tenantId: Long, back: () -> Unit, open: (String) -> Unit) {
+fun TenantScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit, open: (String) -> Unit) {
     val t = books.tenant(tenantId) ?: return
     val statement = books.statement(tenantId) ?: return
     val payments = books.paymentsOf(tenantId)
+    val context = LocalContext.current
+    var agreement by rememberSaveable { mutableStateOf(false) }
+    var showPayments by rememberSaveable { mutableStateOf(false) }
     SubPage(
         back, endSpace = 110.dp,
         action = { CircleButton(Lucide.Ellipsis, "Tenant details", { open(Routes.details(t.id)) }) },
     ) {
-        DhCard(padding = PaddingValues(18.dp), spacing = 11.dp) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                Tag("Room ${t.room}", icon = Lucide.DoorClosed)
-                if (books.agreement(t.id)?.endedOn != null) LeaseTag(books, t)
+        StackedCard(Dh.Accent, frame = true) {
+            Text(t.name, style = MaterialTheme.typography.headlineSmall, color = Color.White)
+            Text("Room ${t.room} · ${rwf(t.monthlyRent)} RWF a month", style = MaterialTheme.typography.bodyMedium, color = Soft)
+            Spacer(Modifier.height(20.dp))
+            Money(t.balance.coerceAtLeast(0), color = Color.White, unit = Soft)
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                Pill(balanceWord(books, t, statement))
+                if (t.credit > 0) Pill("${rwf(t.credit)} paid ahead")
+                if (books.agreement(t.id)?.endedOn != null) Pill(if (t.state == LeaseState.Ended) "Agreement ended" else "Agreement ending")
             }
-            Column {
-                Text(t.name, style = MaterialTheme.typography.headlineLarge)
-                Text("Monthly rent · ${rwf(t.monthlyRent)} RWF", style = MaterialTheme.typography.bodyMedium)
-            }
-            RowDivider()
-            Column {
-                Money(t.balance.coerceAtLeast(0))
-                Text(if (t.balance > 0 && t.late) "Balance due · late" else "Balance due", style = MaterialTheme.typography.bodyMedium)
-            }
-            if (t.credit > 0) SumRow("Advance credit", "${rwf(t.credit)} RWF")
-            PrimaryButton("Record payment", { open(Routes.pay(t.id)) }, icon = Lucide.Plus)
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Action(Lucide.MessageSquareMore, "Remind", Modifier.weight(1f)) { open(Routes.reminders(t.id)) }
-            Action(Lucide.ReceiptText, "Receipts", Modifier.weight(1f)) { open(Routes.receipts(tenantId = t.id)) }
+        Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
+            RoundAction(Lucide.Plus, "Pay", main = true) { open(Routes.pay(t.id)) }
+            RoundAction(Lucide.MessageSquareMore, "Remind") { open(Routes.reminders(t.id)) }
+            if (t.phone.isNotBlank()) RoundAction(Lucide.Phone, "Call") {
+                runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${t.phone}"))) }
+            } else RoundAction(Lucide.ReceiptText, "Receipts") { open(Routes.receipts(tenantId = t.id)) }
+            RoundAction(Lucide.FileText, "Agreement") { agreement = true }
         }
 
-        SectionLabel("Rent by month", "Statement") { open(Routes.statement(t.id)) }
-        ListCard(statement.shownMonths(books).take(6), empty = "No rent yet") { MonthRow(books, tenantId, it) }
+        YearStrip(books, tenantId, statement) { open(Routes.statement(t.id)) }
 
-        SectionLabel("Payments", if (payments.size > 3) "View all" else null) { open(Routes.receipts(tenantId = t.id)) }
-        ListCard(payments.take(3), empty = "No payments yet") { p -> PaymentLine(p, showTenant = false) { open(Routes.receipt(p.id)) } }
+        Segmented(listOf("Months", "Payments"), if (showPayments) 1 else 0, { showPayments = it == 1 })
+        if (showPayments) {
+            ListCard(payments.take(6), empty = "No payments yet") { p -> PaymentLine(p, showTenant = false) { open(Routes.receipt(p.id)) } }
+            if (payments.size > 6) ListCard(listOf("All receipts")) { ListRow(it, icon = Lucide.ReceiptText, onClick = { open(Routes.receipts(tenantId = t.id)) }, chevron = true) }
+        } else {
+            ListCard(statement.shownMonths(books).take(4), empty = "No rent yet") { MonthRow(books, tenantId, it) }
+            ListCard(listOf("See full statement")) { ListRow(it, icon = Lucide.ScrollText, onClick = { open(Routes.statement(t.id)) }, chevron = true) }
+        }
+    }
+    if (agreement) AgreementSheet(books, tenantId, save, { agreement = false }, open)
+}
 
-        ListCard(listOf("View agreement")) { ListRow(it, icon = Lucide.FileText, onClick = { open(Routes.agreement(t.id)) }, chevron = true) }
+/** White, a little see-through, for small words on the orange card. */
+private val Soft = Color.White.copy(alpha = 0.78f)
+
+@Composable
+private fun Pill(text: String) {
+    Text(
+        text, style = MaterialTheme.typography.labelSmall, color = Color.White,
+        modifier = Modifier.clip(CircleShape).background(Color.White.copy(alpha = 0.2f)).padding(horizontal = 10.dp, vertical = 5.dp),
+    )
+}
+
+/** "Late · due 5 Jan", "Due 5 Feb" or "All paid", from the oldest month still owed. */
+private fun balanceWord(books: Books, t: TenantRow, s: Statement): String {
+    if (t.balance <= 0) return "All paid"
+    val oldest = s.months.firstOrNull { it.owing > 0 && it.month <= books.current.month }
+    val due = oldest?.let { books.dueDate(t.id, it.month) }?.let { dateText(it).substringBeforeLast(' ') }
+    return when {
+        due == null -> if (t.late) "Late" else "Owed"
+        t.late -> "Late · due $due"
+        else -> "Due $due"
     }
 }
 
-/** Months so far and any paid ahead, newest first. */
-private fun Statement.shownMonths(books: Books) =
-    months.filter { it.month <= books.current.month || it.covered > 0 }.sortedByDescending { it.month }
-
 @Composable
-private fun Action(icon: ImageVector, label: String, modifier: Modifier, onClick: () -> Unit) {
-    DhCard(modifier, onClick = onClick) {
-        Column(Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
-            Icon(icon, null, modifier = Modifier.size(21.dp))
-            Text(label, style = MaterialTheme.typography.bodyLarge)
+private fun RoundAction(icon: ImageVector, label: String, main: Boolean = false, onClick: () -> Unit) {
+    Column(
+        Modifier.width(72.dp).pressable(onClick).semantics(mergeDescendants = true) {},
+        horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
+    ) {
+        Box(Modifier.size(56.dp).clip(CircleShape).background(if (main) Dh.Primary else Dh.Alt), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = if (main) Color.White else Dh.Primary, modifier = Modifier.size(21.dp))
+        }
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Dh.Text)
+    }
+}
+
+/** The last 12 months as pills, oldest on the left: black paid, red late, orange due now, grey no rent. */
+@Composable
+private fun YearStrip(books: Books, tenantId: Long, s: Statement, onClick: () -> Unit) {
+    val now = books.current.month
+    val months = (11 downTo 0).map { now.minusMonths(it.toLong()) }
+    val lines = s.months.associateBy { it.month }
+    val charged = months.mapNotNull { lines[it] }.filter { it.status != RentStatus.NoRent }
+    DhCard(onClick = onClick, padding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp)) {
+        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            Text("Last 12 months", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
+            Text("${charged.count { it.status == RentStatus.Paid }} of ${charged.size} paid", style = MaterialTheme.typography.bodyMedium)
+        }
+        Row(Modifier.fillMaxWidth().reveal(), horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            months.forEach { m ->
+                val line = lines[m]
+                val due = books.dueDate(tenantId, m)
+                val colour = when {
+                    line == null || line.status == RentStatus.NoRent -> Dh.GaugeEmpty
+                    line.status == RentStatus.Paid -> Dh.Primary
+                    due != null && books.today.isAfter(due) -> Dh.Danger
+                    else -> Dh.Accent
+                }
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Box(Modifier.fillMaxWidth().height(16.dp).clip(CircleShape).background(colour))
+                    Text(m.month.name.take(1), style = MaterialTheme.typography.bodySmall.copy(fontSize = 10.sp))
+                }
+            }
         }
     }
 }
@@ -157,3 +242,7 @@ fun StatementScreen(books: Books, tenantId: Long, back: () -> Unit, open: (Strin
         ListCard(books.paymentsOf(tenantId), empty = "No payments yet") { p -> PaymentLine(p, showTenant = false) { open(Routes.receipt(p.id)) } }
     }
 }
+
+/** Months so far and any paid ahead, newest first. */
+private fun Statement.shownMonths(books: Books) =
+    months.filter { it.month <= books.current.month || it.covered > 0 }.sortedByDescending { it.month }

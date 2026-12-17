@@ -36,6 +36,8 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
@@ -101,18 +103,18 @@ fun DhCard(
 }
 
 @Composable
-fun Money(amount: Long, size: TextUnit = 37.sp, modifier: Modifier = Modifier, short: Boolean = false) {
+fun Money(amount: Long, size: TextUnit = 37.sp, modifier: Modifier = Modifier, short: Boolean = false, color: Color = Dh.Ink, unit: Color = Dh.Faint) {
     Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
         RollingText(
             if (short) rwfShort(amount) else rwf(amount),
-            MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.1f),
+            MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.1f, color = color),
             Modifier.pulse(amount),
         )
         Text(
             "RWF",
             style = MaterialTheme.typography.labelLarge.copy(
                 fontSize = if (size.value > 30) 16.sp else 13.sp,
-                color = Dh.Faint, fontWeight = FontWeight(650),
+                color = unit, fontWeight = FontWeight(650),
             ),
             modifier = Modifier.padding(bottom = if (size.value > 30) 5.dp else 3.dp),
         )
@@ -132,6 +134,8 @@ fun PrimaryButton(
         ButtonStyle.Primary -> Dh.Primary to Color.White
         ButtonStyle.Alt -> Dh.Alt to Dh.Primary
         ButtonStyle.Danger -> Dh.Danger to Color.White
+        ButtonStyle.Light -> Color.White to Dh.Primary
+        ButtonStyle.Ghost -> Color.White.copy(alpha = 0.14f) to Color.White
     }
     Row(
         modifier
@@ -152,7 +156,8 @@ fun PrimaryButton(
     }
 }
 
-enum class ButtonStyle { Primary, Alt, Danger }
+/** Light and Ghost sit on a dark or orange card. */
+enum class ButtonStyle { Primary, Alt, Danger, Light, Ghost }
 
 @Composable
 fun CircleButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
@@ -165,8 +170,12 @@ fun CircleButton(icon: ImageVector, description: String, onClick: () -> Unit, mo
 enum class TagTone { Neutral, Good, Warn }
 
 @Composable
-fun Tag(text: String, tone: TagTone = TagTone.Neutral, icon: ImageVector? = null) {
-    val (bg, fg) = when (tone) {
+fun Tag(text: String, tone: TagTone = TagTone.Neutral, icon: ImageVector? = null, onDark: Boolean = false) {
+    val (bg, fg) = if (onDark) when (tone) {
+        TagTone.Neutral -> Color.White.copy(alpha = 0.16f) to Color.White
+        TagTone.Good -> Dh.Synced to Color.White
+        TagTone.Warn -> Dh.WarnBg to Dh.Warn
+    } else when (tone) {
         TagTone.Neutral -> Dh.Chip to Dh.Text
         TagTone.Good -> Dh.GoodBg to Dh.Good
         TagTone.Warn -> Dh.WarnBg to Dh.Warn
@@ -340,5 +349,43 @@ fun MonthPicker(months: List<String>, selected: Int, onSelect: (Int) -> Unit, mo
                 )
             }
         }
+    }
+}
+
+/**
+ * A bold card with two fading copies peeking out above it, like a small stack, and a faint dot grain.
+ * [frame] puts a 4dp white border round it.
+ */
+@Composable
+fun StackedCard(
+    color: Color,
+    modifier: Modifier = Modifier,
+    frame: Boolean = false,
+    padding: PaddingValues = PaddingValues(20.dp),
+    content: @Composable ColumnScope.() -> Unit,
+) {
+    val outer = RoundedCornerShape(if (frame) 25.dp else 21.dp)
+    val inner = RoundedCornerShape(21.dp)
+    Box(modifier.fillMaxWidth()) {
+        Box(Modifier.matchParentSize().padding(start = 24.dp, end = 24.dp, bottom = 24.dp).clip(outer).background(color.copy(alpha = 0.2f)))
+        Box(Modifier.matchParentSize().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 18.dp).clip(outer).background(color.copy(alpha = 0.42f)))
+        Column(
+            Modifier.padding(top = 12.dp).fillMaxWidth()
+                .shadow(10.dp, outer, ambientColor = Dh.ShadowAmbient, spotColor = Dh.ShadowSpot)
+                .clip(outer)
+                .then(if (frame) Modifier.background(Color.White).padding(4.dp).clip(inner) else Modifier)
+                .background(color)
+                .drawBehind {
+                    val step = 13.dp.toPx(); val r = 0.9.dp.toPx()
+                    var y = step / 2
+                    while (y < size.height) {
+                        var x = step / 2
+                        while (x < size.width) { drawCircle(Color.White.copy(alpha = 0.07f), r, Offset(x, y)); x += step }
+                        y += step
+                    }
+                }
+                .padding(padding),
+            content = content,
+        )
     }
 }

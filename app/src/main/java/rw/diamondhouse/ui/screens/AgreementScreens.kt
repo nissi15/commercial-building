@@ -1,7 +1,11 @@
 package rw.diamondhouse.ui.screens
 
 import rw.diamondhouse.ui.components.SlideToConfirm
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ColumnScope
+import androidx.compose.runtime.MutableState
+import rw.diamondhouse.ui.components.FormSheet
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.padding
@@ -127,24 +131,51 @@ private fun RentChangeEntity.title(): String = when (kind) {
 @Composable
 fun AgreementScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit, open: (String) -> Unit) {
     val t = books.tenant(tenantId) ?: return
+    books.agreement(tenantId) ?: return
+    val error = rememberSaveable { mutableStateOf<String?>(null) }
+    SubPage(back, bottom = { AgreementButtons(books, tenantId, save, open, error) }) {
+        ScreenTitle("Agreement", t.name)
+        AgreementDetails(books, tenantId, save, open, error)
+    }
+}
+
+/** The agreement, sliding up over the tenant page. */
+@Composable
+fun AgreementSheet(books: Books, tenantId: Long, save: Save, close: () -> Unit, open: (String) -> Unit) {
+    val error = rememberSaveable { mutableStateOf<String?>(null) }
+    val leave: (String) -> Unit = { close(); open(it) }
+    FormSheet("Agreement", close) {
+        AgreementDetails(books, tenantId, save, leave, error)
+        AgreementButtons(books, tenantId, save, leave, error)
+    }
+}
+
+@Composable
+private fun AgreementButtons(books: Books, tenantId: Long, save: Save, open: (String) -> Unit, error: MutableState<String?>) {
+    val t = books.tenant(tenantId) ?: return
+    val a = books.agreement(tenantId) ?: return
+    val gone = t.state == LeaseState.Ended
+    val owes = t.balance > 0
+    Column(verticalArrangement = Arrangement.spacedBy(9.dp)) {
+        error.value?.let { Note(it, error = true) }
+        if (gone && owes) PrimaryButton("Record payment", { open(Routes.pay(tenantId)) }, icon = Lucide.Plus)
+        if (gone && !owes && t.credit == 0L) PrimaryButton("Archive tenant", { open(Routes.archive(tenantId)) }, icon = Lucide.Archive)
+        PrimaryButton("Renew agreement", { open(Routes.renew(tenantId)) }, icon = Lucide.CalendarDays, style = if (gone) ButtonStyle.Alt else ButtonStyle.Primary)
+        if (a.endedOn != null && !gone) PrimaryButton("Undo ending", { error.value = null; save({ error.value = it }, {}) { undoEnding(tenantId) } }, icon = Lucide.Undo2, style = ButtonStyle.Alt)
+    }
+}
+
+@Composable
+private fun ColumnScope.AgreementDetails(books: Books, tenantId: Long, save: Save, open: (String) -> Unit, errorState: MutableState<String?>) {
+    val t = books.tenant(tenantId) ?: return
     val a = books.agreement(tenantId) ?: return
     val changes = books.rentChanges(tenantId)
     var removing by rememberSaveable { mutableStateOf<Long?>(null) }
-    var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var error by errorState
     val gone = t.state == LeaseState.Ended
     val owes = t.balance > 0
     val undo: () -> Unit = { error = null; save({ error = it }, {}) { undoEnding(tenantId) } }
-    SubPage(
-        back,
-        bottom = {
-            error?.let { Note(it, error = true) }
-            if (gone && owes) PrimaryButton("Record payment", { open(Routes.pay(tenantId)) }, icon = Lucide.Plus)
-            if (gone && !owes && t.credit == 0L) PrimaryButton("Archive tenant", { open(Routes.archive(tenantId)) }, icon = Lucide.Archive)
-            PrimaryButton("Renew agreement", { open(Routes.renew(tenantId)) }, icon = Lucide.CalendarDays, style = if (gone) ButtonStyle.Alt else ButtonStyle.Primary)
-            if (a.endedOn != null && !gone) PrimaryButton("Undo ending", undo, icon = Lucide.Undo2, style = ButtonStyle.Alt)
-        },
-    ) {
-        ScreenTitle("Agreement", t.name)
+    run {
         DhCard(padding = PaddingValues(18.dp), spacing = 8.dp) {
             Row { LeaseTag(books, t) }
             Column {

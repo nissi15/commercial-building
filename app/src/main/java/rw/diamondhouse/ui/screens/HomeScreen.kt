@@ -56,6 +56,7 @@ import rw.diamondhouse.ui.components.DhCard
 import rw.diamondhouse.ui.components.Money
 import rw.diamondhouse.ui.components.PrimaryButton
 import rw.diamondhouse.ui.components.Tag
+import rw.diamondhouse.ui.components.StackedCard
 import rw.diamondhouse.ui.components.pressable
 import rw.diamondhouse.ui.theme.Dh
 import java.time.YearMonth
@@ -74,28 +75,28 @@ fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: ()
             CircleButton(Lucide.UserRound, "Manager account", { open(Routes.ACCOUNT) })
         }
     }) {
-        DhCard(padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp), spacing = 0.dp) {
+        StackedCard(Dh.Primary, padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp)) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                 Row(Modifier.weight(1f).pressable { picking = !picking }, verticalAlignment = Alignment.CenterVertically) {
-                    Text(month.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp))
+                    Text(month.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp), color = Color.White)
                     val turn by animateFloatAsState(if (picking) 180f else 0f, label = "chevron")
-                    Icon(Lucide.ChevronDown, null, modifier = Modifier.size(18.dp).rotate(turn))
+                    Icon(Lucide.ChevronDown, null, tint = Color.White, modifier = Modifier.size(18.dp).rotate(turn))
                 }
                 val (text, tone, icon) = backup.tag()
                 // Only a label, unless the manager has to choose a building.
-                Box(if (backup.asks) Modifier.pressable { open(Routes.BACKUP) } else Modifier) { Tag(text, tone, icon) }
+                Box(if (backup.asks) Modifier.pressable { open(Routes.BACKUP) } else Modifier) { Tag(text, tone, icon, onDark = true) }
             }
             AnimatedVisibility(picking, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
                 Column(Modifier.padding(top = 12.dp)) {
                     books.months.reversed().forEach { m ->
                         Row(
                             Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
-                                .background(if (m == month) Dh.AccentSoft else Color.Transparent)
+                                .background(if (m == month) Color.White.copy(alpha = 0.12f) else Color.Transparent)
                                 .pressable { picking = false; choose(m.month) }.padding(horizontal = 12.dp, vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
                         ) {
-                            Text(m.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
-                            Text(rwf(m.received), style = MaterialTheme.typography.bodyMedium)
+                            Text(m.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall, color = Color.White)
+                            Text(rwf(m.received), style = MaterialTheme.typography.bodyMedium, color = Dim)
                         }
                     }
                     Row(
@@ -109,12 +110,12 @@ fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: ()
                 }
             }
             Spacer(Modifier.height(22.dp))
-            Money(month.received)
+            Money(month.received, color = Color.White, unit = Dim)
             Spacer(Modifier.height(6.dp))
-            Text("Rent collected", style = MaterialTheme.typography.bodyMedium)
+            Text("Rent collected", style = MaterialTheme.typography.bodyMedium, color = Dim)
             Spacer(Modifier.height(22.dp))
-            if (past) PrimaryButton("Back to ${books.current.label}", showNow, icon = Lucide.Undo2, style = ButtonStyle.Alt, height = 50.dp)
-            else PrimaryButton("Record payment", { open(Routes.PICK) }, icon = Lucide.Plus, height = 50.dp)
+            if (past) PrimaryButton("Back to ${books.current.label}", showNow, icon = Lucide.Undo2, style = ButtonStyle.Ghost, height = 50.dp)
+            else PrimaryButton("Record payment", { open(Routes.PICK) }, icon = Lucide.Plus, style = ButtonStyle.Light, height = 50.dp)
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -150,6 +151,9 @@ fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: ()
         }
     }
 }
+
+/** Quieter white text on the black card. */
+private val Dim = Color.White.copy(alpha = 0.62f)
 
 @Composable
 fun Stat(icon: ImageVector, value: String, label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {

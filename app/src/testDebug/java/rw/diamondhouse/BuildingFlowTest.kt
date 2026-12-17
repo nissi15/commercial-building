@@ -39,7 +39,7 @@ class BuildingFlowTest : WholeApp() {
         tap("D12", scroll = true)
         type("Monthly rent", "120000"); type("Due day", "5")
         type("New room", "e5"); tap("Add tenant"); see("Tap Add room E5, or clear it"); type("New room", "")
-        tap("Add tenant"); see("Rent by month"); see("Room D12"); see("120,000")
+        tap("Add tenant"); see("Last 12 months"); see("Room D12 · 120,000 RWF a month"); see("120,000")
         tapIcon("Tenant details"); see("Edit tenant"); shot("21-details")
         tap("Edit tenant"); type("Phone", "0751"); see("Start with 072, 073, 078 or 079. For another country, start with +")
         type("Phone", "078 12"); see("5 of 10 digits"); tap("Save changes"); see("Check the phone number, or leave it empty")
@@ -65,10 +65,10 @@ class BuildingFlowTest : WholeApp() {
     }
 
     @Test fun endAnAgreementAndUndoIt() {
-        tapIcon("Tenants"); tap("Kivu Studio", scroll = true); tap("View agreement", scroll = true)
+        tapIcon("Tenants"); tap("Kivu Studio", scroll = true); tap("Agreement")
         tap("End agreement"); see("Was ending"); tap("End agreement"); see("End the agreement with Kivu Studio on 19 Jan 2027?"); shot("37-confirm-end")
         slide("Slide to end it"); see("Agreement ended"); see("Ends today"); see("Vacant from 20 Jan 2027"); see("150,000 RWF"); shot("38-ended")
-        tap("Done"); see("Undo ending"); see("Ends today"); shot("39-ending-agreement")
+        tap("Done"); see("Agreement ending"); tap("Agreement"); see("Undo ending"); see("Ends today"); shot("39-ending-agreement")
         tap("Undo ending"); see("Active"); see("End agreement")
     }
 

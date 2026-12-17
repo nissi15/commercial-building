@@ -37,6 +37,8 @@ object Dh {
     val Danger = Color(0xFFA23232)
     val GoodBg = Color(0xFFE3F5EA)
     val Good = Color(0xFF1E7A45)
+    /** The Synced pill on the black card. */
+    val Synced = Color(0xFF1F9D55)
     val WarnBg = Color(0xFFFCEBD9)
     val Warn = Color(0xFF8A4B12)
     val GaugeEmpty = Color(0xFFE6E7EB)

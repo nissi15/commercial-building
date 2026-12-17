@@ -72,11 +72,11 @@ class PaymentFlowTest : WholeApp() {
     }
 
     @Test fun homeTotalGoesUpWhenAPaymentIsSaved() {
-        tapIcon("Tenants"); tap("Kivu Studio", scroll = true); see("Rent by month"); shot("08-tenant")
-        app.onAllNodes(hasText("Record payment") and hasClickAction())[0].performClick()
+        tapIcon("Tenants"); tap("Kivu Studio", scroll = true); see("Last 12 months"); shot("08-tenant")
+        tap("Pay")
         see("Amount received") // starts at the 150,000 owed
         tap("Save payment"); see("Payment saved"); tap("Done")
-        see("Rent by month")
+        see("Last 12 months")
         tapIcon("Home"); see("8,550,000"); see("37 of 45")
     }
 
@@ -117,7 +117,7 @@ class PaymentFlowTest : WholeApp() {
         val sent: Intent = shadowOf(app.activity).nextStartedActivity
         assertEquals(Intent.ACTION_SENDTO, sent.action)
         assertTrue(sent.getStringExtra("sms_body")!!.startsWith("Hello Nova Print, your rent balance for room B04 is 250,000 RWF."))
-        tap("Finish"); see("1 of 1 opened"); tap("Done"); see("Rent by month")
+        tap("Finish"); see("1 of 1 opened"); tap("Done"); see("Last 12 months")
     }
 
     @Test @Config(sdk = [34], qualifiers = "w411dp-h914dp-night-xhdpi")
