@@ -60,6 +60,7 @@ import rw.diamondhouse.ui.components.DhCard
 import rw.diamondhouse.ui.components.ListCard
 import rw.diamondhouse.ui.components.ListRow
 import rw.diamondhouse.ui.components.Note
+import rw.diamondhouse.ui.components.FocusDialog
 import rw.diamondhouse.ui.components.PillButton
 import rw.diamondhouse.ui.components.PrimaryButton
 import rw.diamondhouse.ui.components.RowDivider
@@ -153,11 +154,44 @@ fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTe
     BackHandler(onBack = back)
 
     when (step) {
-        Step.Choose -> ChooseStep(books, ids, { ids = it }, ::channel, back) { step = Step.Write }
-
-        Step.Write -> SubPage(
-            back,
-            bottom = {
+        Step.Choose, Step.Write -> {
+            ChooseStep(books, ids, { ids = it }, ::channel, back) { step = Step.Write }
+            // The message is written in a card over the list, with the list dimmed behind it.
+            if (step == Step.Write) FocusDialog(
+                "Reminder message", back,
+                if (chosen.size == 1) "To ${chosen[0].name}" else "${chosen.size} private messages",
+            ) {
+                DhCard(padding = PaddingValues(18.dp)) {
+                    BasicTextField(
+                        template,
+                        { typed ->
+                            template = if (typed.text == template.text) typed else {
+                                val (text, cursor) = Reminder.edit(template.text, typed.text, typed.selection.end)
+                                if (text == typed.text) typed else TextFieldValue(text, TextRange(cursor))
+                            }
+                            error = null
+                        },
+                        Modifier.fillMaxWidth().heightIn(min = 72.dp).semantics { contentDescription = "Reminder text" },
+                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp),
+                        visualTransformation = remember(chosen.firstOrNull()) { FilledBlanks(chosen.firstOrNull()) },
+                    )
+                    RowDivider()
+                    Text("Add to the message", style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Reminder.FIELDS.forEach { (f, label) ->
+                            PillButton(label, {
+                                val start = template.selection.min
+                                template = TextFieldValue(
+                                    template.text.replaceRange(start, template.selection.max, f), TextRange(start + f.length),
+                                )
+                            }, icon = Lucide.Plus)
+                        }
+                    }
+                }
+                Note(
+                    if (chosen.size > 1) "Shown for ${chosen[0].name}. The grey words change to each tenant's own details."
+                    else "The grey words are filled in by the app.",
+                )
                 error?.let { Note(it, error = true) }
                 PrimaryButton("Preview messages", {
                     if (template.text.isBlank()) error = "Write a message first"
@@ -169,47 +203,7 @@ fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTe
                         step = Step.Preview
                     }
                 }, icon = Lucide.MessageCircle)
-            },
-        ) {
-            ScreenTitle("Reminder message", if (chosen.size == 1) "1 private message" else "${chosen.size} private messages")
-            DhCard(padding = PaddingValues(18.dp)) {
-                BasicTextField(
-                    template,
-                    { typed ->
-                        template = if (typed.text == template.text) typed else {
-                            val (text, cursor) = Reminder.edit(template.text, typed.text, typed.selection.end)
-                            if (text == typed.text) typed else TextFieldValue(text, TextRange(cursor))
-                        }
-                        error = null
-                    },
-                    Modifier.fillMaxWidth().heightIn(min = 72.dp).semantics { contentDescription = "Reminder text" },
-                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp),
-                    visualTransformation = remember(chosen.firstOrNull()) { FilledBlanks(chosen.firstOrNull()) },
-                )
-                RowDivider()
-                Text("Add to the message", style = MaterialTheme.typography.bodyMedium)
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Reminder.FIELDS.forEach { (f, label) ->
-                        PillButton(label, {
-                            val start = template.selection.min
-                            template = TextFieldValue(
-                                template.text.replaceRange(start, template.selection.max, f), TextRange(start + f.length),
-                            )
-                        }, icon = Lucide.Plus)
-                    }
-                }
             }
-            Note(
-                if (chosen.size > 1) "Shown for ${chosen[0].name}. The grey words change to each tenant's own details."
-                else "The grey words are filled in by the app.",
-            )
-            SectionLabel("Recipients", if (tenantId == null) "Edit" else null) { step = Step.Choose }
-            ListCard(chosen) { t ->
-                ListRow(t.name, t.room, Lucide.UserRound, onClick = { switch(t, Channel.entries[(channel(t).ordinal + 1) % Channel.entries.size]) }) {
-                    Text(channel(t).title, style = MaterialTheme.typography.titleSmall)
-                }
-            }
-            Note("Tap a tenant to switch between WhatsApp, SMS and both.")
         }
 
         Step.Preview -> chosen.getOrNull(at)?.let { t ->

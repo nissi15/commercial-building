@@ -290,6 +290,15 @@ fun <T> ListCard(items: List<T>, empty: String = "No matching records", row: @Co
 
 @Composable
 fun ScreenTitle(title: String, subtitle: String? = null, modifier: Modifier = Modifier) {
+    // On a page with a back button the title sits beside it instead.
+    val slot = LocalHeading.current
+    if (slot != null) {
+        androidx.compose.runtime.DisposableEffect(title, subtitle) {
+            slot.value = title to subtitle
+            onDispose { if (slot.value == title to subtitle) slot.value = null }
+        }
+        return
+    }
     Column(modifier.padding(top = 4.dp, bottom = 2.dp)) {
         Text(title, style = MaterialTheme.typography.headlineLarge)
         if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium)

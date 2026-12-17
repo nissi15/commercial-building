@@ -51,6 +51,9 @@ import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.unit.IntSize
+import androidx.compose.animation.expandIn
+import androidx.compose.animation.shrinkOut
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
@@ -174,9 +177,10 @@ fun BoxScope.ToastHost(message: MutableState<Pair<String, Long>?>) {
     }
     AnimatedVisibility(
         shown != null,
-        Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp),
-        enter = slideInVertically(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) { -it * 2 } + fadeIn(),
-        exit = slideOutVertically(tween(220)) { -it * 2 } + fadeOut(tween(220)),
+        // Like a phone's top island: a small black pill at the top grows out into the message.
+        Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp).clip(CircleShape),
+        enter = expandIn(spring(0.7f, 380f), Alignment.Center) { IntSize(it.width / 3, it.height * 3 / 4) } + fadeIn(tween(90)),
+        exit = shrinkOut(tween(220), Alignment.Center) { IntSize(it.width / 3, it.height * 3 / 4) } + fadeOut(tween(200, 60)),
     ) {
         Row(
             Modifier.clip(CircleShape).background(Dh.Ink).padding(start = 7.dp, end = 18.dp, top = 7.dp, bottom = 7.dp)

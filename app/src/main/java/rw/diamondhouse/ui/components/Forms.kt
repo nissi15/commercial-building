@@ -38,6 +38,17 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.material3.rememberDatePickerState
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.SideEffect
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import android.os.Build
+import android.view.WindowManager
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -97,17 +108,23 @@ fun SubPage(
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val behind by androidx.compose.animation.core.animateFloatAsState(if (focus) 0.3f else 1f, label = "focus")
+    // The page's ScreenTitle shows up here, next to the back button.
+    val heading = remember { mutableStateOf<Pair<String, String?>?>(null) }
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(
             Modifier.weight(1f).graphicsLayer { alpha = behind }.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
-            if (showBack) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+            if (showBack) Row(Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 6.dp), verticalAlignment = Alignment.CenterVertically) {
                 CircleButton(Lucide.ArrowLeft, "Back", back)
-                Text(middle, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
-                Box(Modifier.size(40.dp)) { action() }
+                val (title, under) = heading.value ?: (null to null)
+                if (title != null) Column(Modifier.weight(1f).padding(start = 12.dp, end = 8.dp)) {
+                    Text(title, style = MaterialTheme.typography.headlineSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    (under ?: middle.ifEmpty { null })?.let { Text(it, style = MaterialTheme.typography.bodySmall, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                } else Text(middle, Modifier.weight(1f), textAlign = TextAlign.Center, style = MaterialTheme.typography.bodyMedium)
+                Box(Modifier.size(44.dp), contentAlignment = Alignment.Center) { action() }
             }
-            content()
+            CompositionLocalProvider(LocalHeading provides heading.takeIf { showBack }) { content() }
             Spacer(Modifier.height(endSpace))
         }
         if (bottom != null) {
@@ -118,6 +135,9 @@ fun SubPage(
         }
     }
 }
+
+/** Where a SubPage wants its title: in the row with the back button. Null outside a SubPage. */
+val LocalHeading = staticCompositionLocalOf<MutableState<Pair<String, String?>?>?> { null }
 
 /** "Balance due ........ 150,000 RWF" */
 @Composable
@@ -346,6 +366,60 @@ fun FormSheet(title: String, close: () -> Unit, content: @Composable ColumnScope
         ) {
             Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
             content(done)
+        }
+    }
+}
+
+/**
+ * A form in the middle of the screen. The page behind is dimmed, and blurred on Android 12 and up,
+ * so the form is the only thing to look at. It pops in with a small spring. [content] gets `done`.
+ */
+@Composable
+fun FocusDialog(
+    title: String,
+    close: () -> Unit,
+    subtitle: String? = null,
+    content: @Composable ColumnScope.(done: () -> Unit) -> Unit,
+) {
+    Dialog(close, DialogProperties(usePlatformDefaultWidth = false)) {
+        DimBehind()
+        val pop = remember { androidx.compose.animation.core.Animatable(0f) }
+        androidx.compose.runtime.LaunchedEffect(Unit) {
+            pop.animateTo(1f, androidx.compose.animation.core.spring(0.7f, 500f))
+        }
+        Column(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp).imePadding()
+                .graphicsLayer {
+                    val k = 0.9f + 0.1f * pop.value
+                    scaleX = k; scaleY = k; alpha = pop.value.coerceIn(0f, 1f)
+                }
+                .clip(RoundedCornerShape(28.dp)).background(Dh.Canvas)
+                .verticalScroll(rememberScrollState()).padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Column(Modifier.weight(1f).padding(start = 4.dp)) {
+                    Text(title, style = MaterialTheme.typography.headlineSmall)
+                    if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall)
+                }
+                CircleButton(Lucide.X, "Close", close)
+            }
+            content(close)
+        }
+    }
+}
+
+/** Inside a Dialog: dims the app behind it, and blurs it on Android 12 and up. */
+@Composable
+fun DimBehind(amount: Float = 0.45f) {
+    val view = LocalView.current
+    SideEffect {
+        (view.parent as? DialogWindowProvider)?.window?.let { w ->
+            w.setDimAmount(amount)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
+                w.attributes = w.attributes.apply { blurBehindRadius = 48 }
+            }
         }
     }
 }

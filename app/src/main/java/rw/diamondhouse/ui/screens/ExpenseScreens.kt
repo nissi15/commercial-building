@@ -1,6 +1,6 @@
 package rw.diamondhouse.ui.screens
 
-import rw.diamondhouse.ui.components.FormSheet
+import rw.diamondhouse.ui.components.FocusDialog
 import rw.diamondhouse.ui.components.SlideToConfirm
 import rw.diamondhouse.ui.components.LocalToast
 import androidx.compose.foundation.layout.Column
@@ -162,7 +162,7 @@ fun ExpenseSheet(books: Books, id: Long, save: Save, close: () -> Unit) {
     var reference by rememberSaveable { mutableStateOf(old?.reference.orEmpty()) }
     val toast = LocalToast.current
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    FormSheet(if (old == null) "Add expense" else "Edit expense", close) { done ->
+    FocusDialog(if (old == null) "Add expense" else "Edit expense", close) { done ->
         FormCard {
             TextRow(Lucide.Pencil, "Description", name, { name = it.take(80); error = null }, "Water supply")
             RowDivider()

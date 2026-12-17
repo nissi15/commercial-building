@@ -113,4 +113,9 @@ class RecordsFlowTest : WholeApp() {
         app.onAllNodes(hasText(" of ", substring = true))[0].performTouchInput { swipeRight(startX = left - 200f, endX = right + 400f) }
         see("Kivu Studio"); assertEquals(first, where())
     }
+
+    @Test fun bellOpensWhatNeedsAttention() {
+        tapIcon("Notifications"); see("Needs attention"); see("2 repairs are open"); shot("r71-bell")
+        tap("2 repairs are open"); see("Maintenance")
+    }
 }

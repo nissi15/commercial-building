@@ -111,7 +111,7 @@ class PaymentFlowTest : WholeApp() {
     }
 
     @Test fun reminderOpensTheSmsAppWithTheMessage() {
-        tapIcon("Tenants"); tap("Nova Print", scroll = true); tap("Remind"); see("1 private message"); shot("12-message")
+        tapIcon("Tenants"); tap("Nova Print", scroll = true); tap("Remind"); see("To Nova Print"); shot("12-message")
         tap("Preview messages"); see("1 of 1"); shot("13-preview")
         tap("Open SMS")
         val sent: Intent = shadowOf(app.activity).nextStartedActivity

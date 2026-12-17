@@ -1,6 +1,27 @@
 package rw.diamondhouse.ui.screens
 
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.requiredWidth
+import androidx.compose.foundation.layout.width
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.TransformOrigin
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlin.math.roundToInt
+import rw.diamondhouse.domain.LeaseState
+import rw.diamondhouse.ui.components.DimBehind
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -69,10 +90,13 @@ fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: ()
     val rent = remember(books, month) { if (past) books.rentFor(month.month).filter { it.status != RentStatus.NoRent } else emptyList() }
     val paid = if (past) rent.count { it.status == RentStatus.Paid } else books.paidCount
     val total = if (past) rent.size else books.rentCount
+    var alertsOpen by rememberSaveable { mutableStateOf(false) }
+    val alerts = remember(books, backup) { alertsFor(books, backup) }
+    if (alertsOpen) AlertsIsland(alerts, { alertsOpen = false }, open)
     TabPage(header = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Diamond House", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            CircleButton(Lucide.UserRound, "Manager account", { open(Routes.ACCOUNT) })
+            BellButton(alerts.isNotEmpty()) { alertsOpen = true }
         }
     }) {
         StackedCard(Dh.Primary, padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp)) {
@@ -230,5 +254,121 @@ fun Bars(values: List<Long>) {
                 CornerRadius(2.dp.toPx()),
             )
         }
+    }
+}
+
+private class Alert(val icon: ImageVector, val title: String, val detail: String, val route: String)
+
+/** What needs the manager: late rent, agreements running out, open repairs, a sync question. */
+private fun alertsFor(books: Books, backup: BackupState): List<Alert> = buildList {
+    val late = books.tenants.filter { it.late && it.balance > 0 }
+    if (late.isNotEmpty()) add(Alert(
+        Lucide.Clock, if (late.size == 1) "${late[0].name} is late" else "${late.size} tenants are late",
+        "${rwf(late.sumOf { it.balance })} RWF to collect", Routes.DUE,
+    ))
+    val ending = books.tenants.filter { it.state == LeaseState.EndsSoon || it.state == LeaseState.Expired }
+    if (ending.isNotEmpty()) add(Alert(
+        Lucide.CalendarX, if (ending.size == 1) "${ending[0].name}'s agreement is ending" else "${ending.size} agreements are ending",
+        "Renew or end them", Routes.agreements(),
+    ))
+    if (books.openRepairs > 0) add(Alert(
+        Lucide.Wrench, if (books.openRepairs == 1) "1 repair is open" else "${books.openRepairs} repairs are open", "Maintenance", Routes.REPAIRS,
+    ))
+    if (backup.asks) add(Alert(Lucide.CircleAlert, "Sync needs you", "Choose which building to keep", Routes.BACKUP))
+}
+
+/** The bell. An orange dot when something needs the manager, and a short ring when the page opens. */
+@Composable
+private fun BellButton(dot: Boolean, onClick: () -> Unit) {
+    val swing = remember { Animatable(0f) }
+    LaunchedEffect(dot) {
+        if (dot) {
+            delay(500)
+            for (angle in listOf(16f, -13f, 9f, -6f, 3f, 0f)) swing.animateTo(angle, tween(85))
+        }
+    }
+    Box(Modifier.size(44.dp).clip(CircleShape).background(Dh.Circle).pressable(onClick), contentAlignment = Alignment.Center) {
+        Icon(
+            Lucide.Bell, "Notifications", tint = Dh.Primary,
+            modifier = Modifier.size(19.dp).graphicsLayer { rotationZ = swing.value; transformOrigin = TransformOrigin(0.5f, 0.1f) },
+        )
+        if (dot) Box(
+            Modifier.align(Alignment.TopEnd).padding(top = 10.dp, end = 11.dp).size(9.dp)
+                .clip(CircleShape).background(Dh.Circle).padding(1.5.dp).clip(CircleShape).background(Dh.Accent),
+        )
+    }
+}
+
+/**
+ * The notifications, opening like a phone's top island: a small black pill at the top grows
+ * wide and tall into a panel, then its words fade in. It shrinks back the same way.
+ */
+@Composable
+private fun AlertsIsland(alerts: List<Alert>, close: () -> Unit, open: (String) -> Unit) {
+    val grow = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    LaunchedEffect(Unit) { grow.animateTo(1f, spring(dampingRatio = 0.72f, stiffness = 320f)) }
+    val shut: (String?) -> Unit = { route ->
+        scope.launch {
+            grow.animateTo(0f, tween(200))
+            close()
+            route?.let(open)
+        }
+    }
+    Dialog({ shut(null) }, DialogProperties(usePlatformDefaultWidth = false)) {
+        DimBehind(0.35f)
+        BoxWithConstraints(
+            Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { shut(null) }.padding(top = 10.dp),
+            contentAlignment = Alignment.TopCenter,
+        ) {
+            val full = maxWidth - 28.dp
+            val p = grow.value
+            Box(
+                Modifier
+                    .width(130.dp + (full - 130.dp) * p)
+                    .layout { m, c ->
+                        val placed = m.measure(c)
+                        val start = 38.dp.roundToPx()
+                        val h = (start + (placed.height - start) * p).roundToInt().coerceAtLeast(0)
+                        layout(placed.width, h) { placed.place(0, 0) }
+                    }
+                    .clip(RoundedCornerShape(19.dp + 9.dp * p.coerceIn(0f, 1f)))
+                    .background(Dh.Ink)
+                    .clickable(remember { MutableInteractionSource() }, null) {},
+                contentAlignment = Alignment.TopCenter,
+            ) {
+                Column(
+                    Modifier.requiredWidth(full).graphicsLayer { alpha = ((p - 0.55f) / 0.45f).coerceIn(0f, 1f) }
+                        .padding(horizontal = 18.dp, vertical = 16.dp),
+                    verticalArrangement = Arrangement.spacedBy(4.dp),
+                ) {
+                    Text(
+                        if (alerts.isEmpty()) "All caught up" else "Needs attention",
+                        style = MaterialTheme.typography.titleMedium, color = Color.White,
+                        modifier = Modifier.padding(bottom = 6.dp),
+                    )
+                    if (alerts.isEmpty()) IslandRow(Lucide.Check, "Nothing needs you right now", "Late rent, repairs and agreements show here", null)
+                    alerts.forEach { a -> IslandRow(a.icon, a.title, a.detail) { shut(a.route) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IslandRow(icon: ImageVector, title: String, detail: String, onClick: (() -> Unit)?) {
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp))
+            .then(if (onClick != null) Modifier.pressable(onClick) else Modifier).padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(38.dp).clip(CircleShape).background(Color.White.copy(alpha = 0.12f)), contentAlignment = Alignment.Center) {
+            Icon(icon, null, tint = Color.White, modifier = Modifier.size(18.dp))
+        }
+        Column(Modifier.weight(1f)) {
+            Text(title, style = MaterialTheme.typography.labelLarge, color = Color.White)
+            Text(detail, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
+        }
+        if (onClick != null) Icon(Lucide.ChevronRight, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
     }
 }
