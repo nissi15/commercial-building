@@ -98,19 +98,9 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
             ListRow("Close ${m.label}", "Check the totals and lock the month", Lucide.CalendarCheck, onClick = { open(Routes.month(m.month)) }, chevron = true)
         }
 
-        SectionLabel("Payments", "View all") { open(Routes.receipts(month = month.month)) }
-        if (payments.isEmpty()) ListCard(emptyList<PaymentRow>(), empty = "No payments yet") {}
-        // Grouped by day, newest first: "Today", "Yesterday", then "15 Jan".
-        payments.sortedByDescending { it.receivedOn }.take(8).groupBy { it.receivedOn }.forEach { (day, list) ->
-            Text(
-                when (day) {
-                    books.today -> "Today"
-                    books.today.minusDays(1) -> "Yesterday"
-                    else -> dateText(day).substringBeforeLast(' ')
-                },
-                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 4.dp, top = 2.dp),
-            )
-            ListCard(list) { p -> PaymentLine(p, brief = true) { open(Routes.receipt(p.id)) } }
+        SectionLabel("Recent payments", "View all") { open(Routes.receipts(month = month.month)) }
+        ListCard(payments.sortedByDescending { it.receivedOn }.take(5), empty = "No payments yet") { p ->
+            PaymentLine(p, brief = true) { open(Routes.receipt(p.id)) }
         }
     }
 }

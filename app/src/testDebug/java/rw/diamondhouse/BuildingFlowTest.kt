@@ -74,8 +74,8 @@ class BuildingFlowTest : WholeApp() {
 
     @Test fun remindInBothApps() {
         tapIcon("Tenants"); tap("Kivu Studio", scroll = true); tap("Remind", scroll = true)
-        tap("Preview messages"); tap("Both"); see("Open WhatsApp"); see("Open SMS"); shot("40-both")
-        tap("Open SMS"); see("Open SMS again"); see("Open WhatsApp"); tap("Finish"); see("1 of 1 opened")
+        tap("Next"); tap("Both"); see("Open WhatsApp"); see("Open SMS"); shot("40-both")
+        tap("Open SMS"); see("Open SMS again"); see("Open WhatsApp"); tap("Finish"); see("Reminder opened")
     }
 
     @Test fun importFromWordThenCloseAMonth() {

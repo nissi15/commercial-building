@@ -182,7 +182,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                 val id = a.getLong("id")
                 ReverseScreen(b, id, back) { reason, onError -> vm.reverse(id, reason, onError) { nav.popBackStack() } }
             }
-            page(Routes.TENANT, number("id")) { b, a -> TenantScreen(b, a.getLong("id"), vm.save, back, open) }
+            page(Routes.TENANT, number("id")) { b, a -> TenantScreen(b, a.getLong("id"), vm.save, back, open, vm.settings.reminderTemplate, { vm.settings.reminderTemplate = it }) }
             page(Routes.STATEMENT, number("id")) { b, a -> StatementScreen(b, a.getLong("id"), back, open) }
             page(Routes.DUE) { b, _ -> DueScreen(b, back, open) }
             page(Routes.STATUS, text("month")) { b, a -> StatusScreen(b, a.month(), back, open) }

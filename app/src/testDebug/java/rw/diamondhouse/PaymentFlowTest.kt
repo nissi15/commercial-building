@@ -111,13 +111,13 @@ class PaymentFlowTest : WholeApp() {
     }
 
     @Test fun reminderOpensTheSmsAppWithTheMessage() {
-        tapIcon("Tenants"); tap("Nova Print", scroll = true); tap("Remind"); see("To Nova Print"); shot("12-message")
-        tap("Preview messages"); see("1 of 1"); shot("13-preview")
+        tapIcon("Tenants"); tap("Nova Print", scroll = true); tap("Remind"); see("To Nova Print · Room B04"); shot("12-message")
+        tap("Next"); see("Open SMS"); shot("13-preview")
         tap("Open SMS")
         val sent: Intent = shadowOf(app.activity).nextStartedActivity
         assertEquals(Intent.ACTION_SENDTO, sent.action)
         assertTrue(sent.getStringExtra("sms_body")!!.startsWith("Hello Nova Print, your rent balance for room B04 is 250,000 RWF."))
-        tap("Finish"); see("1 of 1 opened"); tap("Done"); see("Last 12 months")
+        tap("Finish"); see("Reminder opened"); see("Last 12 months")
     }
 
     @Test @Config(sdk = [34], qualifiers = "w411dp-h914dp-night-xhdpi")
@@ -145,8 +145,8 @@ class PaymentFlowTest : WholeApp() {
         see("8,400,000"); tap("Reminders", scroll = true); see("0 selected")
         tap("Prepare messages"); see("Choose at least one tenant")
         tap("Select all"); see("9 selected"); see("2,100,000 RWF"); shot("14-reminders")
-        tap("Prepare messages"); see("9 private messages")
-        app.onNodeWithText("Preview messages").assertIsDisplayed()
+        tap("Prepare messages"); see("To 9 tenants, each with their own details")
+        tap("Start sending"); see("1 of 9"); tap("Skip tenant"); see("2 of 9")
     }
 
     /** Money's month bars are named "December 2026, 9,950,000 RWF". */

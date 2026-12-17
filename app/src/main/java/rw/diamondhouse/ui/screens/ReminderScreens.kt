@@ -1,5 +1,9 @@
 package rw.diamondhouse.ui.screens
 
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
+import rw.diamondhouse.ui.components.FormSheet
+import rw.diamondhouse.ui.components.LocalToast
 import rw.diamondhouse.ui.components.CrossfadeIcon
 import rw.diamondhouse.ui.components.pulse
 import androidx.activity.compose.BackHandler
@@ -75,7 +79,6 @@ import rw.diamondhouse.ui.icons.Lucide
 import rw.diamondhouse.ui.openMessage
 import rw.diamondhouse.ui.theme.Dh
 
-private enum class Step { Choose, Write, Preview, Done }
 
 /** The apps to open for one tenant. */
 private val Channel.ways get() = if (this == Channel.Both) listOf(Channel.WhatsApp, Channel.Sms) else listOf(this)
@@ -118,100 +121,84 @@ private class FilledBlanks(private val t: TenantRow?) : VisualTransformation {
 }
 
 /**
- * Choose tenants, check the wording, then open each message in WhatsApp or SMS.
- * The manager presses send in that app, so this app never claims a message was sent.
+ * Reminders for several tenants: choose them on this page, then write and send in a panel
+ * that slides up over it. The manager presses send in WhatsApp or SMS, so this app never
+ * claims a message was sent.
  */
 @Composable
 fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTemplate: (String) -> Unit, leave: () -> Unit) {
-    val context = LocalContext.current
-    var step by rememberSaveable { mutableStateOf(if (tenantId == null) Step.Choose else Step.Write) }
     var ids by rememberSaveable { mutableStateOf(tenantId?.let { listOf(it) } ?: emptyList()) }
-    // Tenants whose channel was switched, for this round only.
-    var switched by rememberSaveable { mutableStateOf(emptyMap<Long, Channel>()) }
+    var writing by rememberSaveable { mutableStateOf(tenantId != null) }
+    ChooseStep(books, ids, { ids = it }, { it.channel }, leave) { writing = true }
+    if (writing) ReminderSheet(books, ids, savedTemplate, saveTemplate) { writing = false; if (tenantId != null) leave() }
+}
+
+/**
+ * One panel for the whole reminder: write the message once, then go through the tenants one by one,
+ * opening each message in WhatsApp or SMS. Closes with a short message saying how many were opened.
+ */
+@Composable
+fun ReminderSheet(books: Books, ids: List<Long>, savedTemplate: String, saveTemplate: (String) -> Unit, close: () -> Unit) {
+    val context = LocalContext.current
+    val toast = LocalToast.current
+    val chosen = remember(books, ids) { ids.mapNotNull { books.tenant(it) } }
     var template by rememberSaveable(stateSaver = TextFieldValue.Saver) {
         mutableStateOf(TextFieldValue(savedTemplate, TextRange(savedTemplate.length)))
     }
-    var at by rememberSaveable { mutableIntStateOf(0) }
-    // Messages opened so far: the tenant, and in which app.
+    // -1 while writing, then the tenant being sent to.
+    var at by rememberSaveable { mutableIntStateOf(-1) }
+    var switched by rememberSaveable { mutableStateOf(emptyMap<Long, Channel>()) }
     var opened by rememberSaveable { mutableStateOf(emptyList<Pair<Long, Channel>>()) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-
-    val chosen = remember(books, ids) { ids.mapNotNull { books.tenant(it) } }
     fun channel(t: TenantRow) = switched[t.id] ?: t.channel
-    fun switch(t: TenantRow, to: Channel) {
-        switched = switched + (t.id to to)
-        error = null
-    }
+    if (chosen.isEmpty()) { close(); return }
 
-    val back: () -> Unit = {
-        error = null
-        when (step) {
-            Step.Choose, Step.Done -> leave()
-            Step.Write -> if (tenantId == null) step = Step.Choose else leave()
-            Step.Preview -> if (at > 0) at-- else step = Step.Write
-        }
-    }
-    BackHandler(onBack = back)
-
-    when (step) {
-        Step.Choose, Step.Write -> {
-            ChooseStep(books, ids, { ids = it }, ::channel, back) { step = Step.Write }
-            // The message is written in a card over the list, with the list dimmed behind it.
-            if (step == Step.Write) FocusDialog(
-                "Reminder message", back,
-                if (chosen.size == 1) "To ${chosen[0].name}" else "${chosen.size} private messages",
-            ) {
-                DhCard(padding = PaddingValues(18.dp)) {
-                    BasicTextField(
-                        template,
-                        { typed ->
-                            template = if (typed.text == template.text) typed else {
-                                val (text, cursor) = Reminder.edit(template.text, typed.text, typed.selection.end)
-                                if (text == typed.text) typed else TextFieldValue(text, TextRange(cursor))
-                            }
-                            error = null
-                        },
-                        Modifier.fillMaxWidth().heightIn(min = 72.dp).semantics { contentDescription = "Reminder text" },
-                        textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp),
-                        visualTransformation = remember(chosen.firstOrNull()) { FilledBlanks(chosen.firstOrNull()) },
-                    )
-                    RowDivider()
-                    Text("Add to the message", style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Reminder.FIELDS.forEach { (f, label) ->
-                            PillButton(label, {
-                                val start = template.selection.min
-                                template = TextFieldValue(
-                                    template.text.replaceRange(start, template.selection.max, f), TextRange(start + f.length),
-                                )
-                            }, icon = Lucide.Plus)
+    FormSheet(if (at < 0) "Reminder" else if (chosen.size == 1) chosen[0].name else "${at + 1} of ${chosen.size}", close) { done ->
+        if (at < 0) {
+            Text(
+                if (chosen.size == 1) "To ${chosen[0].name} · Room ${chosen[0].room}" else "To ${chosen.size} tenants, each with their own details",
+                style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 4.dp),
+            )
+            DhCard(padding = PaddingValues(18.dp)) {
+                BasicTextField(
+                    template,
+                    { typed ->
+                        template = if (typed.text == template.text) typed else {
+                            val (text, cursor) = Reminder.edit(template.text, typed.text, typed.selection.end)
+                            if (text == typed.text) typed else TextFieldValue(text, TextRange(cursor))
                         }
+                        error = null
+                    },
+                    Modifier.fillMaxWidth().heightIn(min = 72.dp).semantics { contentDescription = "Reminder text" },
+                    textStyle = MaterialTheme.typography.bodyLarge.copy(fontSize = 16.sp, lineHeight = 26.sp),
+                    visualTransformation = remember(chosen.firstOrNull()) { FilledBlanks(chosen.firstOrNull()) },
+                )
+                RowDivider()
+                Row(Modifier.horizontalScroll(rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Reminder.FIELDS.forEach { (f, label) ->
+                        PillButton(label, {
+                            val start = template.selection.min
+                            template = TextFieldValue(template.text.replaceRange(start, template.selection.max, f), TextRange(start + f.length))
+                        }, icon = Lucide.Plus)
                     }
                 }
-                Note(
-                    if (chosen.size > 1) "Shown for ${chosen[0].name}. The grey words change to each tenant's own details."
-                    else "The grey words are filled in by the app.",
-                )
-                error?.let { Note(it, error = true) }
-                PrimaryButton("Preview messages", {
-                    if (template.text.isBlank()) error = "Write a message first"
-                    else {
-                        error = null
-                        saveTemplate(template.text)
-                        at = 0
-                        opened = emptyList()
-                        step = Step.Preview
-                    }
-                }, icon = Lucide.MessageCircle)
             }
-        }
-
-        Step.Preview -> chosen.getOrNull(at)?.let { t ->
+            error?.let { Note(it, error = true) }
+            PrimaryButton(if (chosen.size == 1) "Next" else "Start sending", {
+                if (template.text.isBlank()) error = "Write a message first"
+                else { error = null; saveTemplate(template.text); opened = emptyList(); at = 0 }
+            }, icon = Lucide.ArrowRight)
+        } else chosen.getOrNull(at)?.let { t ->
             val via = channel(t)
             val message = Reminder.fill(template.text, t)
+            val last = at + 1 >= chosen.size
             val next: () -> Unit = {
                 error = null
-                if (at + 1 < chosen.size) at++ else step = Step.Done
+                if (!last) at++ else {
+                    val count = opened.distinctBy { it.first }.size
+                    toast(if (chosen.size == 1) (if (count == 1) "Reminder opened" else "Reminder skipped") else "$count of ${chosen.size} reminders opened")
+                    done()
+                }
             }
             val openIn: (Channel) -> Unit = { way ->
                 if (context.openMessage(way, t.phone, message)) {
@@ -219,57 +206,26 @@ fun RemindersScreen(books: Books, tenantId: Long?, savedTemplate: String, saveTe
                     if (t.id to way !in opened) opened = opened + (t.id to way)
                 } else error = if (way == Channel.Sms) "No SMS app found on this phone." else "WhatsApp isn't installed. Try SMS."
             }
-            val (done, waiting) = via.ways.partition { t.id to it in opened }
-            SubPage(
-                back, middle = "${at + 1} of ${chosen.size}",
-                bottom = {
-                    error?.let { Note(it, error = true) }
-                    val onward = if (at + 1 < chosen.size) "Next tenant" else "Finish"
-                    waiting.forEach { PrimaryButton("Open ${it.title}", { openIn(it) }, icon = Lucide.MessageSquare) }
-                    if (waiting.isEmpty()) PrimaryButton(onward, next, icon = Lucide.ArrowRight)
-                    done.forEach { PrimaryButton("Open ${it.title} again", { openIn(it) }, style = ButtonStyle.Alt) }
-                    if (waiting.isNotEmpty()) PrimaryButton(if (done.isEmpty()) "Skip tenant" else onward, next, style = ButtonStyle.Alt)
-                },
-            ) {
-                ScreenTitle("Message preview")
-                DhCard(padding = PaddingValues(18.dp), spacing = 14.dp) {
-                    Row(verticalAlignment = Alignment.CenterVertically) {
-                        Column(Modifier.weight(1f)) {
-                            Text(t.name, style = MaterialTheme.typography.titleSmall)
-                            Text("Room ${t.room}", style = MaterialTheme.typography.bodySmall)
-                        }
-                        Text("${rwf(t.balance.coerceAtLeast(0))} RWF", style = MaterialTheme.typography.titleSmall)
-                    }
-                    Segmented(Channel.entries.map { it.title }, via.ordinal, { switch(t, Channel.entries[it]) })
-                    Text(
-                        message,
-                        Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dh.Canvas).padding(16.dp),
-                        style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
-                    )
+            val (sent, waiting) = via.ways.partition { t.id to it in opened }
+            DhCard(padding = PaddingValues(18.dp), spacing = 14.dp) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Room ${t.room}", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    Text("${rwf(t.balance.coerceAtLeast(0))} RWF", style = MaterialTheme.typography.titleSmall)
                 }
-                Note(
-                    if (Reminder.internationalNumber(t.phone) == null) "No phone number is saved for ${t.name}. You'll choose who to send it to."
-                    else if (via == Channel.Both) "Open one, press send, then come back here for the other."
-                    else "${via.title} opens with this message ready. You press send.",
+                Segmented(Channel.entries.map { it.title }, via.ordinal, { switched = switched + (t.id to Channel.entries[it]); error = null })
+                Text(
+                    message,
+                    Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Dh.Canvas).padding(16.dp),
+                    style = MaterialTheme.typography.bodyLarge.copy(lineHeight = 24.sp),
                 )
             }
-        }
-
-        Step.Done -> SubPage(back, bottom = { PrimaryButton("Done", leave) }) {
-            Spacer(Modifier.height(36.dp))
-            DhCard(padding = PaddingValues(26.dp)) {
-                Column(
-                    Modifier.fillMaxWidth(), horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(10.dp),
-                ) {
-                    Box(Modifier.size(42.dp).clip(CircleShape).background(Dh.GoodBg), contentAlignment = Alignment.Center) {
-                        Icon(Lucide.Check, null, tint = Dh.Good, modifier = Modifier.size(20.dp))
-                    }
-                    Text("Reminders done", style = MaterialTheme.typography.headlineLarge)
-                    Text("${opened.distinctBy { it.first }.size} of ${chosen.size} opened", style = MaterialTheme.typography.bodyMedium)
-                }
-            }
-            Note("Opened means the message was ready to send. Check WhatsApp or SMS to see what was sent.")
+            if (Reminder.internationalNumber(t.phone) == null) Note("No phone number is saved for ${t.name}. You'll choose who to send it to.")
+            error?.let { Note(it, error = true) }
+            val onward = if (last) "Finish" else "Next tenant"
+            waiting.forEach { PrimaryButton("Open ${it.title}", { openIn(it) }, icon = Lucide.MessageSquare) }
+            if (waiting.isEmpty()) PrimaryButton(onward, next, icon = Lucide.ArrowRight)
+            sent.forEach { PrimaryButton("Open ${it.title} again", { openIn(it) }, style = ButtonStyle.Alt) }
+            if (waiting.isNotEmpty()) PrimaryButton(if (sent.isEmpty()) (if (last) "Skip" else "Skip tenant") else onward, next, style = ButtonStyle.Alt)
         }
     }
 }

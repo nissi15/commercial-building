@@ -149,8 +149,13 @@ fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: ()
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Stat(Lucide.DoorClosed, books.vacant.size.toString(), "Vacant rooms", Modifier.weight(1f)) { open(Routes.rooms(vacantOnly = true)) }
-            Stat(Lucide.Wrench, books.openRepairs.toString(), "Open repairs", Modifier.weight(1f)) { open(Routes.REPAIRS) }
+            ChartCard(Lucide.Clock, "Payments due", if (past) month.outstanding else books.outstanding, Modifier.weight(1f), { open(if (past) Routes.month(month.month) else Routes.DUE) }) {
+                // An earlier month shows how the debt stood at each month's end.
+                AreaLine(if (past) books.months.takeWhile { it.month <= month.month }.map { it.outstanding } else books.dueTrend)
+            }
+            ChartCard(Lucide.ChartNoAxesColumn, "Expenses", month.expenses, Modifier.weight(1f), { open(Routes.expenses(month.month)) }) {
+                Bars(books.expensesIn(month.month).map { it.amount })
+            }
         }
 
         DhCard(onClick = { open(Routes.status(month.month)) }) {
@@ -163,13 +168,8 @@ fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: ()
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            ChartCard(Lucide.Clock, "Payments due", if (past) month.outstanding else books.outstanding, Modifier.weight(1f), { open(if (past) Routes.month(month.month) else Routes.DUE) }) {
-                // An earlier month shows how the debt stood at each month's end.
-                AreaLine(if (past) books.months.takeWhile { it.month <= month.month }.map { it.outstanding } else books.dueTrend)
-            }
-            ChartCard(Lucide.ChartNoAxesColumn, "Expenses", month.expenses, Modifier.weight(1f), { open(Routes.expenses(month.month)) }) {
-                Bars(books.expensesIn(month.month).map { it.amount })
-            }
+            Stat(Lucide.DoorClosed, books.vacant.size.toString(), "Vacant rooms", Modifier.weight(1f)) { open(Routes.rooms(vacantOnly = true)) }
+            Stat(Lucide.Wrench, books.openRepairs.toString(), "Open repairs", Modifier.weight(1f)) { open(Routes.REPAIRS) }
         }
 
         DhCard(onClick = { open(Routes.reminders()) }, padding = PaddingValues(horizontal = 17.dp, vertical = 15.dp)) {
@@ -329,7 +329,7 @@ private fun AlertsIsland(alerts: List<Alert>, close: () -> Unit, open: (String) 
         }
     }
     Dialog({ shut(null) }, DialogProperties(usePlatformDefaultWidth = false)) {
-        DimBehind(0.35f)
+        DimBehind(0.45f)
         BoxWithConstraints(
             Modifier.fillMaxSize().clickable(remember { MutableInteractionSource() }, null) { shut(null) }.padding(top = 10.dp),
             contentAlignment = Alignment.TopCenter,

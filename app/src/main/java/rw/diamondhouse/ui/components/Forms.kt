@@ -302,7 +302,7 @@ fun PillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier
     ) {
         val color = if (on) Color.White else Dh.Text
         if (icon != null) Icon(icon, null, tint = color, modifier = Modifier.padding(end = 7.dp).size(17.dp))
-        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight(600)), color = color)
+        Text(label, style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight(600)), color = color, maxLines = 1, softWrap = false)
     }
 }
 
@@ -411,14 +411,14 @@ fun FocusDialog(
 
 /** Inside a Dialog: dims the app behind it, and blurs it on Android 12 and up. */
 @Composable
-fun DimBehind(amount: Float = 0.45f) {
+fun DimBehind(amount: Float = 0.55f) {
     val view = LocalView.current
     SideEffect {
         (view.parent as? DialogWindowProvider)?.window?.let { w ->
             w.setDimAmount(amount)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
                 w.addFlags(WindowManager.LayoutParams.FLAG_BLUR_BEHIND)
-                w.attributes = w.attributes.apply { blurBehindRadius = 48 }
+                w.attributes = w.attributes.apply { blurBehindRadius = 90 }
             }
         }
     }

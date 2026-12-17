@@ -87,7 +87,10 @@ import rw.diamondhouse.ui.components.rwf
 import rw.diamondhouse.ui.icons.Lucide
 
 @Composable
-fun TenantScreen(books: Books, startId: Long, save: Save, back: () -> Unit, open: (String) -> Unit) {
+fun TenantScreen(
+    books: Books, startId: Long, save: Save, back: () -> Unit, open: (String) -> Unit,
+    template: String = "", saveTemplate: (String) -> Unit = {},
+) {
     // Swiping the card moves to the next or previous tenant in the Tenants list, without leaving the page.
     var tenantId by rememberSaveable { mutableLongStateOf(startId) }
     val t = books.tenant(tenantId) ?: books.tenant(startId) ?: return
@@ -95,6 +98,7 @@ fun TenantScreen(books: Books, startId: Long, save: Save, back: () -> Unit, open
     val payments = books.paymentsOf(tenantId)
     val context = LocalContext.current
     var agreement by rememberSaveable { mutableStateOf(false) }
+    var reminding by rememberSaveable { mutableStateOf(false) }
     var showPayments by rememberSaveable { mutableStateOf(false) }
     SubPage(
         back, endSpace = 110.dp,
@@ -124,14 +128,14 @@ fun TenantScreen(books: Books, startId: Long, save: Save, back: () -> Unit, open
 
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
             RoundAction(Lucide.Plus, "Pay", main = true) { open(Routes.pay(t.id)) }
-            RoundAction(Lucide.MessageSquareMore, "Remind") { open(Routes.reminders(t.id)) }
+            RoundAction(Lucide.MessageSquareMore, "Remind") { reminding = true }
             if (t.phone.isNotBlank()) RoundAction(Lucide.Phone, "Call") {
                 runCatching { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.parse("tel:${t.phone}"))) }
             } else RoundAction(Lucide.ReceiptText, "Receipts") { open(Routes.receipts(tenantId = t.id)) }
             RoundAction(Lucide.FileText, "Agreement") { agreement = true }
         }
 
-        YearStrip(books, tenantId, statement) { open(Routes.statement(t.id)) }
+        YearStrip(books, tenantId, statement)
 
         Segmented(listOf("Months", "Payments"), if (showPayments) 1 else 0, { showPayments = it == 1 })
         if (showPayments) {
@@ -143,6 +147,7 @@ fun TenantScreen(books: Books, startId: Long, save: Save, back: () -> Unit, open
         }
     }
     if (agreement) AgreementSheet(books, tenantId, save, { agreement = false }, open)
+    if (reminding) ReminderSheet(books, listOf(tenantId), template, saveTemplate) { reminding = false }
 }
 
 /** The orange card. Drag it sideways to reach the next tenant; it stretches and springs back at either end. */
@@ -242,12 +247,12 @@ private fun RoundAction(icon: ImageVector, label: String, main: Boolean = false,
 
 /** The last 12 months as pills, oldest on the left: black paid, red late, orange due now, grey no rent. */
 @Composable
-private fun YearStrip(books: Books, tenantId: Long, s: Statement, onClick: () -> Unit) {
+private fun YearStrip(books: Books, tenantId: Long, s: Statement) {
     val now = books.current.month
     val months = (11 downTo 0).map { now.minusMonths(it.toLong()) }
     val lines = s.months.associateBy { it.month }
     val charged = months.mapNotNull { lines[it] }.filter { it.status != RentStatus.NoRent }
-    DhCard(onClick = onClick, padding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp)) {
+    DhCard(padding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Last 12 months", style = MaterialTheme.typography.titleSmall, modifier = Modifier.weight(1f))
             Text("${charged.count { it.status == RentStatus.Paid }} of ${charged.size} paid", style = MaterialTheme.typography.bodyMedium)
