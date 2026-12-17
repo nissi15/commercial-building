@@ -24,6 +24,11 @@ object Dh {
     val Muted = Color(0xFF707079)
     val Faint = Color(0xFF626269)
     val Primary = Color(0xFF19191C)
+    /** The one colour: progress, charts and what is chosen. Buttons stay black. */
+    val Accent = Color(0xFFF26522)
+    /** Behind something chosen, and the bars that are not this month's. */
+    val AccentSoft = Color(0xFFFFE4D6)
+    val AccentBar = Color(0xFFFFC3A6)
     val Chip = Color(0xFFECECEF)
     val Circle = Color(0xFFEBECF0)
     /** Behind the open tab in the bottom bar. Darker than Circle so it shows on a phone outdoors. */

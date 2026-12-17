@@ -136,7 +136,7 @@ fun PayScreen(
                         digits,
                         { typed -> digits = typed.filter(Char::isDigit).trimStart('0').take(9); error = null },
                         Modifier.width(IntrinsicSize.Min).widthIn(min = 28.dp).semantics { contentDescription = "Amount received" },
-                        textStyle = style, singleLine = true, cursorBrush = SolidColor(Dh.Primary),
+                        textStyle = style, singleLine = true, cursorBrush = SolidColor(Dh.Accent),
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                         visualTransformation = GroupedDigits,
                     )

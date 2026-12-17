@@ -177,7 +177,7 @@ fun <T> ChoiceRow(icon: ImageVector, label: String, options: List<T>, selected: 
             options.forEach { o ->
                 DropdownMenuItem(
                     text = { Text(text(o), style = MaterialTheme.typography.bodyLarge) },
-                    trailingIcon = if (o == selected) {{ Icon(Lucide.Check, null, tint = Dh.Primary, modifier = Modifier.size(18.dp)) }} else null,
+                    trailingIcon = if (o == selected) {{ Icon(Lucide.Check, null, tint = Dh.Accent, modifier = Modifier.size(18.dp)) }} else null,
                     onClick = { open = false; onSelect(o) },
                 )
             }
@@ -263,11 +263,11 @@ fun DateRow(icon: ImageVector, label: String, date: LocalDate, onChange: (LocalD
     }
 }
 
-/** A rounded choice button. Black when chosen. */
+/** A rounded choice button. Orange when chosen. */
 @Composable
 fun PillButton(label: String, onClick: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector? = null, on: Boolean = false) {
     Row(
-        modifier.clip(CircleShape).background(if (on) Dh.Primary else Dh.Chip).pressable(onClick)
+        modifier.clip(CircleShape).background(if (on) Dh.Accent else Dh.Chip).pressable(onClick)
             .semantics { selected = on; role = Role.RadioButton }
             .heightIn(min = 40.dp).padding(horizontal = 12.dp),
         horizontalArrangement = Arrangement.Center, verticalAlignment = Alignment.CenterVertically,

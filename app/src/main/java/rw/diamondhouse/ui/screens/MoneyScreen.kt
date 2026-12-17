@@ -140,7 +140,7 @@ private fun CollectionChart(months: List<MonthSummary>, picked: Int, onPick: (In
             months.forEachIndexed { i, m ->
                 val h = size.height * (m.received / max)
                 drawRoundRect(
-                    if (i == picked) Dh.Primary else Color(0xFFD5D6DB),
+                    if (i == picked) Dh.Accent else Dh.AccentBar,
                     Offset(i * slot + (slot - barW) / 2, size.height - h), Size(barW, h),
                     CornerRadius(7.dp.toPx()),
                 )

@@ -309,7 +309,7 @@ fun <T> SortMenu(options: List<T>, selected: T, label: (T) -> String, onSelect: 
             options.forEach { option ->
                 DropdownMenuItem(
                     text = { Text(label(option), style = MaterialTheme.typography.bodyLarge) },
-                    trailingIcon = if (option == selected) {{ Icon(Lucide.Check, null, tint = Dh.Primary, modifier = Modifier.size(18.dp)) }} else null,
+                    trailingIcon = if (option == selected) {{ Icon(Lucide.Check, null, tint = Dh.Accent, modifier = Modifier.size(18.dp)) }} else null,
                     onClick = { open = false; onSelect(option) },
                 )
             }
@@ -329,7 +329,7 @@ fun MonthPicker(months: List<String>, selected: Int, onSelect: (Int) -> Unit, mo
             val on = i == selected
             Box(
                 Modifier.clip(CircleShape)
-                    .background(if (on) Dh.Primary else Dh.Card)
+                    .background(if (on) Dh.Accent else Dh.Card)
                     .pressable { onSelect(i) }
                     .semantics { this.selected = on }
                     .padding(horizontal = 16.dp, vertical = 10.dp),

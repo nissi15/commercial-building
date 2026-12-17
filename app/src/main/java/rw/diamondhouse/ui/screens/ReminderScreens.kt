@@ -317,8 +317,8 @@ private fun ChooseStep(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
             ) {
                 Box(
-                    Modifier.size(24.dp).clip(CircleShape).background(if (on) Dh.Primary else Color.Transparent)
-                        .border(1.5.dp, if (on) Dh.Primary else Color(0xFFB9BAC1), CircleShape),
+                    Modifier.size(24.dp).clip(CircleShape).background(if (on) Dh.Accent else Color.Transparent)
+                        .border(1.5.dp, if (on) Dh.Accent else Color(0xFFB9BAC1), CircleShape),
                     contentAlignment = Alignment.Center,
                 ) { if (on) Icon(Lucide.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
                 Column(Modifier.weight(1f)) {
