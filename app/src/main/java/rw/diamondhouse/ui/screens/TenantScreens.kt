@@ -1,6 +1,25 @@
 package rw.diamondhouse.ui.screens
 
 import android.content.Intent
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInHorizontally
+import androidx.compose.animation.slideOutHorizontally
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.runtime.mutableLongStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.CustomAccessibilityAction
+import androidx.compose.ui.semantics.customActions
+import kotlinx.coroutines.launch
 import android.net.Uri
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
@@ -65,8 +84,10 @@ import rw.diamondhouse.ui.components.rwf
 import rw.diamondhouse.ui.icons.Lucide
 
 @Composable
-fun TenantScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit, open: (String) -> Unit) {
-    val t = books.tenant(tenantId) ?: return
+fun TenantScreen(books: Books, startId: Long, save: Save, back: () -> Unit, open: (String) -> Unit) {
+    // Swiping the card moves to the next or previous tenant in the Tenants list, without leaving the page.
+    var tenantId by rememberSaveable { mutableLongStateOf(startId) }
+    val t = books.tenant(tenantId) ?: books.tenant(startId) ?: return
     val statement = books.statement(tenantId) ?: return
     val payments = books.paymentsOf(tenantId)
     val context = LocalContext.current
@@ -76,17 +97,25 @@ fun TenantScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit, ope
         back, endSpace = 110.dp,
         action = { CircleButton(Lucide.Ellipsis, "Tenant details", { open(Routes.details(t.id)) }) },
     ) {
-        StackedCard(Dh.Accent, frame = true) {
-            Text(t.name, style = MaterialTheme.typography.headlineSmall, color = Color.White)
-            Text("Room ${t.room} · ${rwf(t.monthlyRent)} RWF a month", style = MaterialTheme.typography.bodyMedium, color = Soft)
-            Spacer(Modifier.height(20.dp))
-            Money(t.balance.coerceAtLeast(0), color = Color.White, unit = Soft)
-            Spacer(Modifier.height(10.dp))
-            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                Pill(balanceWord(books, t, statement))
-                if (t.credit > 0) Pill("${rwf(t.credit)} paid ahead")
-                if (books.agreement(t.id)?.endedOn != null) Pill(if (t.state == LeaseState.Ended) "Agreement ended" else "Agreement ending")
-            }
+        val order = books.tenants
+        val at = order.indexOfFirst { it.id == t.id }
+        val before = order.getOrNull(at - 1)
+        val after = order.getOrNull(at + 1)
+        var forward by remember { mutableStateOf(true) }
+        val go: (TenantRow?, Boolean) -> Unit = { to, ahead -> if (to != null) { forward = ahead; tenantId = to.id; showPayments = false } }
+        AnimatedContent(
+            t.id, label = "tenant card",
+            transitionSpec = {
+                val way = if (forward) 1 else -1
+                (slideInHorizontally { it * way } + fadeIn()) togetherWith (slideOutHorizontally { -it * way } + fadeOut())
+            },
+        ) { id ->
+            val shown = books.tenant(id) ?: t
+            TenantCard(
+                books, shown, "${order.indexOfFirst { it.id == id } + 1} of ${order.size}",
+                canBack = before != null, canNext = after != null,
+                previous = { go(before, false) }, next = { go(after, true) },
+            )
         }
 
         Row(Modifier.fillMaxWidth().padding(horizontal = 4.dp, vertical = 6.dp), horizontalArrangement = Arrangement.SpaceBetween) {
@@ -110,6 +139,59 @@ fun TenantScreen(books: Books, tenantId: Long, save: Save, back: () -> Unit, ope
         }
     }
     if (agreement) AgreementSheet(books, tenantId, save, { agreement = false }, open)
+}
+
+/** The orange card. Drag it sideways to reach the next tenant; it stretches and springs back at either end. */
+@Composable
+private fun TenantCard(
+    books: Books, t: TenantRow, place: String,
+    canBack: Boolean, canNext: Boolean, previous: () -> Unit, next: () -> Unit,
+) {
+    val statement = books.statement(t.id) ?: return
+    val shift = remember { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val reach = with(LocalDensity.current) { 90.dp.toPx() }
+    StackedCard(
+        Dh.Accent, frame = true,
+        padding = PaddingValues(start = 22.dp, end = 22.dp, top = 24.dp, bottom = 26.dp),
+        modifier = Modifier
+            .graphicsLayer { translationX = shift.value; rotationZ = shift.value / 90f }
+            .draggable(
+                rememberDraggableState { d ->
+                    // Past the first or last tenant it only gives a little, like a rubber band.
+                    val free = (d < 0 && canNext) || (d > 0 && canBack)
+                    scope.launch { shift.snapTo(shift.value + if (free) d else d * 0.3f) }
+                },
+                Orientation.Horizontal,
+                onDragStopped = {
+                    when {
+                        shift.value < -reach && canNext -> { shift.snapTo(0f); next() }
+                        shift.value > reach && canBack -> { shift.snapTo(0f); previous() }
+                        else -> shift.animateTo(0f, spring(dampingRatio = 0.6f, stiffness = 400f))
+                    }
+                },
+            )
+            .semantics {
+                customActions = listOfNotNull(
+                    CustomAccessibilityAction("Next tenant") { next(); true }.takeIf { canNext },
+                    CustomAccessibilityAction("Previous tenant") { previous(); true }.takeIf { canBack },
+                )
+            },
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(t.name, style = MaterialTheme.typography.headlineSmall, color = Color.White, modifier = Modifier.weight(1f))
+            Text(place, style = MaterialTheme.typography.labelSmall, color = Soft)
+        }
+        Text("Room ${t.room} · ${rwf(t.monthlyRent)} RWF a month", style = MaterialTheme.typography.bodyMedium, color = Soft)
+        Spacer(Modifier.height(34.dp))
+        Money(t.balance.coerceAtLeast(0), color = Color.White, unit = Soft)
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            Pill(balanceWord(books, t, statement))
+            if (t.credit > 0) Pill("${rwf(t.credit)} paid ahead")
+            if (books.agreement(t.id)?.endedOn != null) Pill(if (t.state == LeaseState.Ended) "Agreement ended" else "Agreement ending")
+        }
+    }
 }
 
 /** White, a little see-through, for small words on the orange card. */

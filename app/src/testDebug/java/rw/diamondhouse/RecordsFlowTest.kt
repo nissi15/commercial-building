@@ -3,7 +3,13 @@ package rw.diamondhouse
 import android.app.Activity
 import android.content.Intent
 import android.net.Uri
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performTouchInput
+import androidx.compose.ui.test.swipeLeft
+import androidx.compose.ui.test.swipeRight
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -90,5 +96,21 @@ class RecordsFlowTest : WholeApp() {
         tapIcon("Settings"); see("Import tenants"); see("Settings")
         tap("Activity history", scroll = true); see("Nothing has been changed yet")
         tapIcon("Archived tenants"); see("No archived tenants"); shot("r70-archived")
+    }
+
+    @Test fun swipeTheCardToTheNextTenant() {
+        tapIcon("Tenants"); tap("Kivu Studio", scroll = true); see("Last 12 months")
+        val place = Regex("""^(\d+) of (\d+)$""")
+        fun where(): Int {
+            app.waitForIdle()
+            val texts = app.onAllNodes(hasText(" of ", substring = true)).fetchSemanticsNodes()
+                .flatMap { it.config.getOrNull(SemanticsProperties.Text).orEmpty() }.map { it.text }
+            return texts.firstNotNullOf { place.find(it)?.groupValues?.get(1)?.toInt() }
+        }
+        val first = where()
+        app.onNodeWithText("Kivu Studio").performTouchInput { swipeLeft(startX = right - 20f, endX = left + 20f) }
+        assertEquals(first + 1, where()); shot("r70-next-tenant")
+        app.onAllNodes(hasText(" of ", substring = true))[0].performTouchInput { swipeRight(startX = left - 200f, endX = right + 400f) }
+        see("Kivu Studio"); assertEquals(first, where())
     }
 }
