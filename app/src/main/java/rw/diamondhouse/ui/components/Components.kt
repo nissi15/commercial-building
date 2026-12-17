@@ -1,5 +1,14 @@
 package rw.diamondhouse.ui.components
 
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.spring
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.graphics.asAndroidPath
+import androidx.compose.ui.graphics.addOutline
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.graphics.nativeCanvas
+import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.graphics.graphicsLayer
 import rw.diamondhouse.ui.icons.Lucide
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -71,14 +80,48 @@ fun rwfShort(amount: Long): String = when {
 private fun trim(v: Double): String =
     "%.2f".format(Locale.US, v).trimEnd('0').trimEnd('.')
 
-/** Subtle press feedback, like the prototype's `transform: scale(.98)`. */
+/** Press feedback for rows and links: what follows in the chain sinks a little while pressed. */
 @Composable
 fun Modifier.pressable(onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
+    val s by animateFloatAsState(if (pressed) 0.97f else 1f, spring(0.55f, 900f), label = "press")
     return this
-        .scale(if (pressed) 0.96f else 1f)
+        .graphicsLayer { scaleX = s; scaleY = s }
         .clickable(interactionSource = source, indication = null, onClick = onClick)
+}
+
+/**
+ * A tactile button: put it first in the chain and the whole button, background and all,
+ * shrinks under the finger and springs back when let go.
+ */
+@Composable
+fun Modifier.tactile(onClick: () -> Unit, scale: Float = 0.94f): Modifier {
+    val source = remember { MutableInteractionSource() }
+    val pressed by source.collectIsPressedAsState()
+    val s by animateFloatAsState(if (pressed) scale else 1f, spring(0.45f, 700f), label = "tactile")
+    return this
+        .graphicsLayer { scaleX = s; scaleY = s }
+        .clickable(interactionSource = source, indication = null, onClick = onClick)
+}
+
+/**
+ * Soft shadow in four layers, from a tight 1 dp edge to a wide, faint glow,
+ * so cards look lifted rather than outlined. [strength] scales every layer.
+ */
+fun Modifier.layeredShadow(shape: androidx.compose.ui.graphics.Shape, strength: Float = 1f): Modifier = drawWithCache {
+    val outline = shape.createOutline(size, layoutDirection, this)
+    val path = androidx.compose.ui.graphics.Path().apply { addOutline(outline) }.asAndroidPath()
+    val paints = listOf(
+        Triple(1.dp, 1.dp, 0.06f), Triple(5.dp, 3.dp, 0.05f),
+        Triple(16.dp, 9.dp, 0.05f), Triple(34.dp, 20.dp, 0.04f),
+    ).map { (blur, drop, alpha) ->
+        android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = android.graphics.Color.WHITE
+            setShadowLayer(blur.toPx(), 0f, drop.toPx(), Color(0xFF172441).copy(alpha = (alpha * strength).coerceAtMost(1f)).toArgb())
+        }
+    }
+    onDrawBehind { drawIntoCanvas { c -> paints.forEach { c.nativeCanvas.drawPath(path, it) } } }
 }
 
 @Composable
@@ -92,10 +135,10 @@ fun DhCard(
 ) {
     Column(
         modifier
-            .shadow(10.dp, shape, ambientColor = Dh.ShadowAmbient, spotColor = Dh.ShadowSpot)
+            .then(if (onClick != null) Modifier.tactile(onClick, 0.98f) else Modifier)
+            .layeredShadow(shape)
             .clip(shape)
             .background(Dh.Card)
-            .then(if (onClick != null) Modifier.pressable(onClick) else Modifier)
             .padding(padding),
         verticalArrangement = Arrangement.spacedBy(spacing),
         content = content,
@@ -139,11 +182,11 @@ fun PrimaryButton(
     }
     Row(
         modifier
+            .tactile(onClick, 0.96f)
             .fillMaxWidth()
             .heightIn(min = height)
             .clip(CircleShape)
             .background(bg)
-            .pressable(onClick)
             .padding(horizontal = 14.dp, vertical = 10.dp),
         horizontalArrangement = Arrangement.Center,
         verticalAlignment = Alignment.CenterVertically,
@@ -162,7 +205,7 @@ enum class ButtonStyle { Primary, Alt, Danger, Light, Ghost }
 @Composable
 fun CircleButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(44.dp).clip(CircleShape).background(Dh.Circle).pressable(onClick),
+        modifier.tactile(onClick, 0.9f).size(44.dp).clip(CircleShape).background(Dh.Circle),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, tint = Dh.Primary, modifier = Modifier.size(19.dp)) }
 }
@@ -201,9 +244,9 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
             Box(
                 Modifier
                     .weight(1f)
+                    .tactile({ onSelect(i) }, 0.95f)
                     .clip(CircleShape)
                     .background(if (on) Color.White else Color.Transparent)
-                    .pressable { onSelect(i) }
                     .padding(vertical = 9.dp),
                 contentAlignment = Alignment.Center,
             ) {
@@ -345,9 +388,9 @@ fun MonthPicker(months: List<String>, selected: Int, onSelect: (Int) -> Unit, mo
         items(months.size) { i ->
             val on = i == selected
             Box(
-                Modifier.clip(CircleShape)
+                Modifier.tactile({ onSelect(i) })
+                    .clip(CircleShape)
                     .background(if (on) Dh.Accent else Dh.Card)
-                    .pressable { onSelect(i) }
                     .semantics { this.selected = on }
                     .padding(horizontal = 16.dp, vertical = 10.dp),
             ) {
@@ -379,7 +422,7 @@ fun StackedCard(
         Box(Modifier.matchParentSize().padding(start = 12.dp, end = 12.dp, top = 6.dp, bottom = 18.dp).clip(outer).background(color.copy(alpha = 0.42f)))
         Column(
             Modifier.padding(top = 12.dp).fillMaxWidth()
-                .shadow(10.dp, outer, ambientColor = Dh.ShadowAmbient, spotColor = Dh.ShadowSpot)
+                .layeredShadow(outer, 1.4f)
                 .clip(outer)
                 .then(if (frame) Modifier.background(Color.White).padding(4.dp).clip(inner) else Modifier)
                 .background(color)

@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.tactile
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.animation.core.tween
 import android.content.Intent
@@ -229,7 +230,7 @@ private fun balanceWord(books: Books, t: TenantRow, s: Statement): String {
 @Composable
 private fun RoundAction(icon: ImageVector, label: String, main: Boolean = false, onClick: () -> Unit) {
     Column(
-        Modifier.width(72.dp).pressable(onClick).semantics(mergeDescendants = true) {},
+        Modifier.width(72.dp).tactile(onClick, 0.9f).semantics(mergeDescendants = true) {},
         horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(7.dp),
     ) {
         Box(Modifier.size(56.dp).clip(CircleShape).background(if (main) Dh.Primary else Dh.Alt), contentAlignment = Alignment.Center) {

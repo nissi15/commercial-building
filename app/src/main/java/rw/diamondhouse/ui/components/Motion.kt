@@ -291,7 +291,7 @@ fun DhMenu(expanded: Boolean, onDismiss: () -> Unit, alignEnd: Boolean = true, c
             exit = fadeOut(tween(150, easing = EaseInOutCubic)) + scaleOut(tween(150, easing = EaseInOutCubic), targetScale = 0.95f, transformOrigin = origin),
         ) {
             Column(
-                Modifier.padding(6.dp).shadow(14.dp, RoundedCornerShape(18.dp), ambientColor = Dh.ShadowAmbient, spotColor = Dh.ShadowSpot)
+                Modifier.padding(6.dp).layeredShadow(RoundedCornerShape(18.dp), 1.5f)
                     .clip(RoundedCornerShape(18.dp)).background(Color.White).width(IntrinsicSize.Max).widthIn(min = 180.dp)
                     .heightIn(max = 380.dp).verticalScroll(rememberScrollState()).padding(vertical = 6.dp),
                 content = content,

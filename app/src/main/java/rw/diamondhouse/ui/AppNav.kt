@@ -1,5 +1,7 @@
 package rw.diamondhouse.ui
 
+import rw.diamondhouse.ui.components.layeredShadow
+import rw.diamondhouse.ui.components.tactile
 import rw.diamondhouse.ui.components.ToastHost
 import rw.diamondhouse.ui.components.LocalToast
 import androidx.compose.runtime.remember
@@ -313,7 +315,7 @@ private fun androidx.compose.foundation.layout.BoxScope.FloatingNav(current: Str
             .navigationBarsPadding()
             .padding(bottom = 14.dp)
             .width(300.dp)
-            .shadow(18.dp, CircleShape, ambientColor = Color(0x1F21293D), spotColor = Color(0x4021293D))
+            .layeredShadow(CircleShape, 1.8f)
             .clip(CircleShape)
             .background(Color.White)
             .padding(horizontal = 9.dp, vertical = 6.dp),
@@ -323,10 +325,9 @@ private fun androidx.compose.foundation.layout.BoxScope.FloatingNav(current: Str
         tabs.forEach { tab ->
             val on = tab.route == current
             Box(
-                Modifier.size(50.dp).clip(CircleShape)
+                Modifier.tactile({ go(tab.route) }, 0.88f).size(50.dp).clip(CircleShape)
                     .background(if (on) Dh.TabOn else Color.Transparent)
-                    .semantics { selected = on; role = Role.Tab }
-                    .pressable { go(tab.route) },
+                    .semantics { selected = on; role = Role.Tab },
                 contentAlignment = Alignment.Center,
             ) { Icon(tab.icon, tab.label, tint = if (on) Dh.Ink else Dh.Muted, modifier = Modifier.size(22.dp)) }
         }

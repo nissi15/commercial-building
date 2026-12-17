@@ -87,8 +87,6 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
             Figure(Lucide.Wallet, "Expenses", month.expenses, Modifier.weight(1f)) { open(Routes.expenses(month.month)) }
         }
 
-        if (payments.isNotEmpty()) PaidWith(payments)
-
         if (month.closed) {
             ListCard(listOf(month)) { m ->
                 ListRow(
@@ -152,29 +150,26 @@ private fun MonthBars(months: List<MonthSummary>, picked: Int, onPick: (Int) -> 
     }
 }
 
-/** Rent collected minus expenses, and how much of the month's rent has come in. */
+/** What was kept (rent in minus expenses), and a bar for how much of the month's rent came in. */
 @Composable
 private fun Kept(month: MonthSummary) {
     val kept = month.received - month.expenses
     val share = if (month.expected > 0) (month.received.toFloat() / month.expected).coerceIn(0f, 1f) else 0f
     val filled by animateFloatAsState(share, tween(600, easing = EaseInOutCubic), label = "collected")
     DhCard(padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 18.dp), spacing = 0.dp) {
-        Text(if (kept >= 0) "Kept in ${month.label}" else "Spent more than collected", style = MaterialTheme.typography.bodyMedium)
-        Spacer(Modifier.height(6.dp))
+        Text(if (kept >= 0) "Kept" else "Spent more than collected", style = MaterialTheme.typography.bodyMedium)
+        Spacer(Modifier.height(4.dp))
         Money(kotlin.math.abs(kept), size = 34.sp, color = if (kept >= 0) Dh.Ink else Dh.Danger)
-        Text(
-            "${rwfShort(month.received)} collected · ${rwfShort(month.expenses)} spent",
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp), modifier = Modifier.padding(top = 2.dp),
-        )
-        Spacer(Modifier.height(16.dp))
-        Box(Modifier.fillMaxWidth().height(8.dp).clip(CircleShape).background(Dh.GaugeEmpty)) {
-            Box(Modifier.fillMaxWidth(filled).fillMaxHeight().clip(CircleShape).background(Dh.Primary))
+        Spacer(Modifier.height(14.dp))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.weight(1f).height(8.dp).clip(CircleShape).background(Dh.GaugeEmpty)) {
+                Box(Modifier.fillMaxWidth(filled).fillMaxHeight().clip(CircleShape).background(Dh.Primary))
+            }
+            Text(
+                "${(share * 100).toInt()}% collected", style = MaterialTheme.typography.labelSmall,
+                modifier = Modifier.padding(start = 10.dp).semantics { contentDescription = "${(share * 100).toInt()}% of ${rwf(month.expected)} RWF rent collected" },
+            )
         }
-        Spacer(Modifier.height(8.dp))
-        Text(
-            "${(share * 100).toInt()}% of ${rwfShort(month.expected)} rent collected",
-            style = MaterialTheme.typography.bodySmall.copy(fontSize = 13.sp),
-        )
     }
 }
 
@@ -188,31 +183,5 @@ private fun Figure(icon: ImageVector, label: String, amount: Long, modifier: Mod
             Icon(Lucide.ChevronRight, null, tint = Dh.Muted, modifier = Modifier.size(16.dp))
         }
         Money(amount, size = 28.sp, short = true)
-    }
-}
-
-private val methodShades = listOf(Dh.Primary, Color(0xFF8E8E96), Color(0xFFD5D6DB), Color(0xFFEDEDF0))
-
-/** One bar split by payment method, biggest first, with the amounts under it. */
-@Composable
-private fun PaidWith(payments: List<PaymentRow>) {
-    val byMethod = payments.groupBy { it.method }.mapValues { (_, l) -> l.sumOf { it.amount } }
-        .entries.sortedByDescending { it.value }
-    val total = byMethod.sumOf { it.value }.coerceAtLeast(1).toFloat()
-    DhCard(padding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp), spacing = 12.dp) {
-        Text("How it was paid", style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.fillMaxWidth().height(12.dp).reveal(100), horizontalArrangement = Arrangement.spacedBy(3.dp)) {
-            byMethod.forEachIndexed { i, (_, amount) ->
-                Box(Modifier.weight((amount / total).coerceAtLeast(0.02f)).fillMaxHeight().clip(CircleShape).background(methodShades[i % methodShades.size]))
-            }
-        }
-        byMethod.forEachIndexed { i, (method, amount) ->
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Box(Modifier.size(9.dp).clip(CircleShape).background(methodShades[i % methodShades.size]))
-                Text(method, style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(start = 9.dp).weight(1f))
-                Text("${(amount / total * 100).toInt()}%", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(end = 12.dp))
-                Text(rwf(amount), style = MaterialTheme.typography.titleSmall)
-            }
-        }
     }
 }

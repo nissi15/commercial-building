@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.tactile
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
@@ -293,7 +294,7 @@ private fun BellButton(dot: Boolean, onClick: () -> Unit) {
             for (angle in listOf(-5f, 16f, -13f, 9f, -6f, 3f, 0f)) swing.animateTo(angle, tween(85))
         }
     }
-    Box(Modifier.size(44.dp).clip(CircleShape).background(Dh.Circle).pressable(onClick), contentAlignment = Alignment.Center) {
+    Box(Modifier.tactile(onClick, 0.9f).size(44.dp).clip(CircleShape).background(Dh.Circle), contentAlignment = Alignment.Center) {
         Icon(
             Lucide.Bell, "Notifications", tint = Dh.Primary,
             modifier = Modifier.size(19.dp).graphicsLayer { rotationZ = swing.value; transformOrigin = TransformOrigin(0.5f, 0.1f) },

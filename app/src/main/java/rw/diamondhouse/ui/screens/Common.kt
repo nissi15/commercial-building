@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.layeredShadow
 import rw.diamondhouse.ui.icons.Lucide
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -80,7 +81,7 @@ fun SearchField(value: String, onChange: (String) -> Unit, placeholder: String) 
     val shape = RoundedCornerShape(16.dp)
     Row(
         Modifier.fillMaxWidth()
-            .shadow(6.dp, shape, ambientColor = Dh.ShadowAmbient, spotColor = Dh.ShadowSpot)
+            .layeredShadow(shape, 0.8f)
             .clip(shape).background(Dh.Card).padding(horizontal = 14.dp, vertical = 13.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
