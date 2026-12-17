@@ -60,7 +60,7 @@ class BuildingFlowTest : WholeApp() {
         see("49 rooms · 4 vacant"); tap("E1", scroll = true); see("Free to rent"); shot("28-room")
         tap("Remove room"); see("48 rooms · 3 vacant")
         app.onNode(hasContentDescription("Back")).performScrollTo(); tapIcon("Back")
-        tapIcon("More"); tap("Agreements"); see("45 agreements"); shot("29-agreements")
+        tapIcon("Settings"); tap("Agreements"); see("45 agreements"); shot("29-agreements")
         tap("To renew"); see("Nothing to renew")
     }
 
@@ -79,7 +79,7 @@ class BuildingFlowTest : WholeApp() {
     }
 
     @Test fun importFromWordThenCloseAMonth() {
-        tapIcon("More"); tap("Import tenants", scroll = true); see("Your payment list"); shot("30-import")
+        tapIcon("Settings"); tap("Import tenants", scroll = true); see("Your payment list"); shot("30-import")
         // Rent from last month, so there is a finished month to close.
         val last = YearMonth.now().minusMonths(1)
         tap("Rent starts"); tap(last.label())
@@ -96,7 +96,7 @@ class BuildingFlowTest : WholeApp() {
         tap("Import 2 tenants"); see("750,000 RWF"); see("20,000 RWF"); shot("33-confirm")
         tap("Yes, import 2 tenants"); see("2 tenants · 2 rooms vacant"); see("1,020,000"); shot("34-tenants")
 
-        tapIcon("More"); tap("Close ${last.label()}"); see("Open"); shot("35-close-month")
+        tapIcon("Settings"); tap("Close ${last.label()}"); see("Open"); shot("35-close-month")
         slide("Slide to close ${last.label()}"); see("${last.label()} closed")
         see("Closed"); shot("36-closed")
     }

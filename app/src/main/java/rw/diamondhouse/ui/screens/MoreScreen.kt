@@ -26,7 +26,7 @@ private data class Entry(val title: String, val icon: ImageVector, val value: St
 fun MoreScreen(books: Books, backup: BackupState, switch: (Boolean) -> Unit, open: (String) -> Unit) {
     TabPage {
         Row(Modifier.fillMaxWidth().padding(top = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("More", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
+            Text("Settings", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
             CircleButton(Lucide.UserRound, "Account", { open(Routes.ACCOUNT) })
         }
         Section("Building", listOf(

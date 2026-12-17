@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.FormSheet
 import rw.diamondhouse.ui.components.LocalToast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,14 +60,16 @@ private enum class RepairSort(val label: String, val order: Comparator<RepairEnt
 }
 
 @Composable
-fun RepairsScreen(books: Books, back: () -> Unit, open: (String) -> Unit) {
+fun RepairsScreen(books: Books, save: Save, back: () -> Unit, open: (String) -> Unit) {
+    var adding by rememberSaveable { mutableStateOf(false) }
+    if (adding) RepairSheet(books, 0, "", save) { adding = false }
     var filter by rememberSaveable { mutableIntStateOf(0) }
     var sort by rememberSaveable { mutableStateOf(RepairSort.Urgent) }
     val found = books.repairs.filter { filter == 0 || (filter == 2) == (it.status == RepairStatus.Complete) }
     val shown = sort.order?.let { found.sortedWith(it) } ?: found
     SubPage(
-        back, action = { CircleButton(Lucide.Plus, "New repair", { open(Routes.editRepair()) }) },
-        bottom = { PrimaryButton("Report a repair", { open(Routes.editRepair()) }, icon = Lucide.Plus) },
+        back, action = { CircleButton(Lucide.Plus, "New repair", { adding = true }) },
+        bottom = { PrimaryButton("Report a repair", { adding = true }, icon = Lucide.Plus) },
     ) {
         ScreenTitle("Maintenance")
         Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
@@ -86,6 +89,8 @@ fun RepairsScreen(books: Books, back: () -> Unit, open: (String) -> Unit) {
 
 @Composable
 fun RepairScreen(books: Books, id: Long, save: Save, back: () -> Unit, open: (String) -> Unit) {
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (editing) RepairSheet(books, id, "", save) { editing = false }
     val r = books.repair(id) ?: return
     val cost = books.costOf(id)
     var typed by rememberSaveable { mutableStateOf<Long?>(null) }
@@ -93,7 +98,7 @@ fun RepairScreen(books: Books, id: Long, save: Save, back: () -> Unit, open: (St
     val done = r.status == RepairStatus.Complete
     val toast = LocalToast.current
     SubPage(
-        back, action = { CircleButton(Lucide.Pencil, "Edit repair", { open(Routes.editRepair(id)) }) },
+        back, action = { CircleButton(Lucide.Pencil, "Edit repair", { editing = true }) },
         bottom = {
             error?.let { Note(it, error = true) }
             if (done) PrimaryButton("Open it again", { save({ error = it }, { toast("Repair opened again") }) { reopenRepair(id) } }, icon = Lucide.Undo2, style = ButtonStyle.Alt)
@@ -126,9 +131,9 @@ fun RepairScreen(books: Books, id: Long, save: Save, back: () -> Unit, open: (St
     }
 }
 
-/** Reports a repair, or changes what one says when [id] is above 0. */
+/** Reports a repair, or changes what one says when [id] is above 0. Slides up over the page. */
 @Composable
-fun EditRepairScreen(books: Books, id: Long, room: String, save: Save, back: () -> Unit) {
+fun RepairSheet(books: Books, id: Long, room: String, save: Save, close: () -> Unit) {
     val old = books.repair(id)
     if (id > 0 && old == null) return
     var title by rememberSaveable { mutableStateOf(old?.title.orEmpty()) }
@@ -137,17 +142,7 @@ fun EditRepairScreen(books: Books, id: Long, room: String, save: Save, back: () 
     var detail by rememberSaveable { mutableStateOf(old?.detail.orEmpty()) }
     val toast = LocalToast.current
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    SubPage(
-        back,
-        bottom = {
-            error?.let { Note(it, error = true) }
-            PrimaryButton("Save repair", {
-                error = null
-                save({ error = it }, { toast(if (old == null) "Repair reported" else "Repair saved"); back() }) { saveRepair(id.coerceAtLeast(0), title, area, priority, detail) }
-            }, icon = Lucide.Check)
-        },
-    ) {
-        ScreenTitle(if (old == null) "Report a repair" else "Edit repair")
+    FormSheet(if (old == null) "Report a repair" else "Edit repair", close) { done ->
         FormCard {
             TextRow(Lucide.Wrench, "Issue", title, { title = it.take(80); error = null }, "What needs fixing?")
             RowDivider()
@@ -157,5 +152,10 @@ fun EditRepairScreen(books: Books, id: Long, room: String, save: Save, back: () 
             RowDivider()
             LongTextRow("Details", detail, { detail = it.take(1000) }, "Describe the problem")
         }
+        error?.let { Note(it, error = true) }
+        PrimaryButton("Save repair", {
+            error = null
+            save({ error = it }, { toast(if (old == null) "Repair reported" else "Repair saved"); done() }) { saveRepair(id.coerceAtLeast(0), title, area, priority, detail) }
+        }, icon = Lucide.Check)
     }
 }

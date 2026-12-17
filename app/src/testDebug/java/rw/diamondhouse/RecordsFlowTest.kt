@@ -20,7 +20,7 @@ import java.io.File
 @Config(sdk = [34], qualifiers = "w411dp-h914dp-xhdpi")
 class RecordsFlowTest : WholeApp() {
     @Test fun addChangeAndRemoveAnExpense() {
-        tapIcon("More"); tap("Expenses", scroll = true); see("Total expenses"); see("9 expenses"); shot("r50-expenses")
+        tapIcon("Settings"); tap("Expenses", scroll = true); see("Total expenses"); see("9 expenses"); shot("r50-expenses")
         tap("Add expense"); see("Description"); tap("Save expense"); see("Enter what it was for")
         type("Description", "Window glass"); tap("Save expense"); see("Enter an amount above 0")
         type("Amount", "25000"); type("Reference", "INV-7"); tap("Category", scroll = true); tap("Repairs", scroll = true)
@@ -37,7 +37,7 @@ class RecordsFlowTest : WholeApp() {
     }
 
     @Test fun reportAndFinishARepair() {
-        tapIcon("More"); tap("Maintenance", scroll = true); see("3 repairs"); shot("r56-repairs")
+        tapIcon("Settings"); tap("Maintenance", scroll = true); see("3 repairs"); shot("r56-repairs")
         tap("Report a repair"); tap("Save repair"); see("Enter what needs fixing")
         type("Issue", "Broken window"); type("Details", "Ground floor, left side")
         tap("Priority", scroll = true); tap("Urgent", scroll = true); shot("r57-report"); tap("Save repair")
@@ -87,7 +87,7 @@ class RecordsFlowTest : WholeApp() {
     }
 
     @Test fun moreHasNoSettingsPage() {
-        tapIcon("More"); see("Import tenants"); app.onNodeWithText("Settings").assertDoesNotExist()
+        tapIcon("Settings"); see("Import tenants"); see("Settings")
         tap("Activity history", scroll = true); see("Nothing has been changed yet")
         tapIcon("Archived tenants"); see("No archived tenants"); shot("r70-archived")
     }

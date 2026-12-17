@@ -183,7 +183,7 @@ fun Gauge(filled: Int, total: Int, perRow: Int = 15) {
                 row.forEach { i ->
                     Box(
                         Modifier.weight(1f).height(13.dp).clip(CircleShape)
-                            .background(if (i < filled) Dh.Accent else Dh.GaugeEmpty)
+                            .background(if (i < filled) Dh.Primary else Dh.GaugeEmpty)
                     )
                 }
                 repeat(perRow - row.size) { Spacer(Modifier.weight(1f)) }
@@ -207,8 +207,8 @@ fun AreaLine(values: List<Long>) {
             }
         }
         val fill = Path().apply { addPath(line); lineTo(size.width, size.height); lineTo(0f, size.height); close() }
-        drawPath(fill, Brush.verticalGradient(listOf(Dh.Accent.copy(alpha = 0.45f), Color(0x00FFFFFF))))
-        drawPath(line, Dh.Accent, style = Stroke(width = 1.6.dp.toPx()))
+        drawPath(fill, Brush.verticalGradient(listOf(Color(0xFF9A9AA2), Color(0x00FFFFFF))))
+        drawPath(line, Dh.Primary, style = Stroke(width = 1.6.dp.toPx()))
     }
 }
 
@@ -222,7 +222,7 @@ fun Bars(values: List<Long>) {
         values.forEachIndexed { i, v ->
             val h = size.height * (v / max)
             drawRoundRect(
-                if (i == values.lastIndex) Dh.Accent else Dh.AccentBar, Offset(i * (w + gap), size.height - h), Size(w, h),
+                Color(0xFFCDCED4), Offset(i * (w + gap), size.height - h), Size(w, h),
                 CornerRadius(2.dp.toPx()),
             )
         }

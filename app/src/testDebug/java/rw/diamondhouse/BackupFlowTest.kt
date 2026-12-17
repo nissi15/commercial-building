@@ -47,7 +47,7 @@ class BackupFlowTest : WholeApp() {
         app.onNode(hasText("Get my building") and hasClickAction()).performClick()
         see("Use this copy?"); shot("53-use-copy"); tap("Yes, use this copy")
         see("Synced"); shot("54-home-synced")
-        tapIcon("More"); see("Sync"); shot("55-more-synced")
+        tapIcon("Settings"); see("Sync"); shot("55-more-synced")
         val before = server.saved.last().revision
         tap("Sync"); see("Off. Kept on this phone only"); shot("55b-more-off")
         runBlocking { house.repository.addRoom("Z1"); house.backup.sync(lookOnline = true) }

@@ -70,8 +70,6 @@ import rw.diamondhouse.ui.screens.ChangeScreen
 import rw.diamondhouse.ui.screens.CompareScreen
 import rw.diamondhouse.ui.screens.DocumentScreen
 import rw.diamondhouse.ui.screens.DocumentsScreen
-import rw.diamondhouse.ui.screens.EditExpenseScreen
-import rw.diamondhouse.ui.screens.EditRepairScreen
 import rw.diamondhouse.ui.screens.ExpenseScreen
 import rw.diamondhouse.ui.screens.ExpensesScreen
 import rw.diamondhouse.ui.screens.HistoryScreen
@@ -115,7 +113,7 @@ private val tabs = listOf(
     Tab(Routes.HOME, Lucide.House, "Home"),
     Tab(Routes.TENANTS, Lucide.Users, "Tenants"),
     Tab(Routes.MONEY, Lucide.ChartNoAxesColumn, "Money"),
-    Tab(Routes.MORE, Lucide.Settings, "More"),
+    Tab(Routes.MORE, Lucide.Settings, "Settings"),
 )
 
 private fun text(name: String) = navArgument(name) { defaultValue = "" }
@@ -258,12 +256,10 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                     nav.popBackStack(Routes.HOME, inclusive = false)
                 }
             }
-            page(Routes.EXPENSES, text("month")) { b, a -> ExpensesScreen(b, a.month(), back, open) }
+            page(Routes.EXPENSES, text("month")) { b, a -> ExpensesScreen(b, a.month(), vm.save, back, open) }
             page(Routes.EXPENSE, number("id")) { b, a -> ExpenseScreen(b, a.getLong("id"), vm.save, back, open) }
-            page(Routes.EDIT_EXPENSE, number("id")) { b, a -> EditExpenseScreen(b, a.getLong("id"), vm.save, back) }
-            page(Routes.REPAIRS) { b, _ -> RepairsScreen(b, back, open) }
+            page(Routes.REPAIRS) { b, _ -> RepairsScreen(b, vm.save, back, open) }
             page(Routes.REPAIR, number("id")) { b, a -> RepairScreen(b, a.getLong("id"), vm.save, back, open) }
-            page(Routes.EDIT_REPAIR, number("id"), text("room")) { b, a -> EditRepairScreen(b, a.getLong("id"), a.getString("room").orEmpty(), vm.save, back) }
             page(Routes.DOCUMENTS, number("tenant")) { b, a -> DocumentsScreen(b, a.getLong("tenant").takeIf { it > 0 }, back, open) }
             page(Routes.DOCUMENT, number("id")) { b, a -> DocumentScreen(b, a.getLong("id"), vm.documents, vm::removeDocument, back, open) }
             page(Routes.ADD_DOCUMENT, number("tenant")) { b, a ->
@@ -328,11 +324,11 @@ private fun androidx.compose.foundation.layout.BoxScope.FloatingNav(current: Str
             val on = tab.route == current
             Box(
                 Modifier.size(50.dp).clip(CircleShape)
-                    .background(if (on) Dh.AccentSoft else Color.Transparent)
+                    .background(if (on) Dh.TabOn else Color.Transparent)
                     .semantics { selected = on; role = Role.Tab }
                     .pressable { go(tab.route) },
                 contentAlignment = Alignment.Center,
-            ) { Icon(tab.icon, tab.label, tint = if (on) Dh.Accent else Dh.Muted, modifier = Modifier.size(22.dp)) }
+            ) { Icon(tab.icon, tab.label, tint = if (on) Dh.Ink else Dh.Muted, modifier = Modifier.size(22.dp)) }
         }
     }
 }

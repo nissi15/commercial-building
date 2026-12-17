@@ -74,7 +74,7 @@ fun CompareScreen(books: Books, back: () -> Unit, open: (String) -> Unit) {
                     Text(rwf(amount), style = MaterialTheme.typography.titleSmall)
                 }
                 Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Dh.GaugeEmpty).reveal()) {
-                    Box(Modifier.fillMaxWidth(amount.toFloat() / largest).height(7.dp).clip(CircleShape).background(Dh.Accent))
+                    Box(Modifier.fillMaxWidth(amount.toFloat() / largest).height(7.dp).clip(CircleShape).background(Dh.Primary))
                 }
                 Text(
                     when (measure) {

@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.FormSheet
 import rw.diamondhouse.ui.components.SlideToConfirm
 import rw.diamondhouse.ui.components.LocalToast
 import androidx.compose.foundation.layout.Column
@@ -63,7 +64,9 @@ enum class ExpenseSort(val label: String, val order: Comparator<ExpenseEntity>) 
 fun areas(books: Books, current: String): List<String> = (listOf(SHARED_AREAS) + books.rooms + current).distinct()
 
 @Composable
-fun ExpensesScreen(books: Books, month: YearMonth?, back: () -> Unit, open: (String) -> Unit) {
+fun ExpensesScreen(books: Books, month: YearMonth?, save: Save, back: () -> Unit, open: (String) -> Unit) {
+    var adding by rememberSaveable { mutableStateOf(false) }
+    if (adding) ExpenseSheet(books, 0, save) { adding = false }
     // Null is "All".
     val choices = remember(books) { listOf<YearMonth?>(null) + books.months.map { it.month }.reversed() }
     var picked by rememberSaveable { mutableIntStateOf(choices.indexOf(month ?: books.current.month).coerceAtLeast(0)) }
@@ -79,8 +82,8 @@ fun ExpensesScreen(books: Books, month: YearMonth?, back: () -> Unit, open: (Str
         }.sortedWith(sort.order)
     }
     SubPage(
-        back, action = { CircleButton(Lucide.Plus, "New expense", { open(Routes.editExpense()) }) },
-        bottom = { PrimaryButton("Add expense", { open(Routes.editExpense()) }, icon = Lucide.Plus) },
+        back, action = { CircleButton(Lucide.Plus, "New expense", { adding = true }) },
+        bottom = { PrimaryButton("Add expense", { adding = true }, icon = Lucide.Plus) },
     ) {
         ScreenTitle("Expenses")
         MonthPicker(choices.map { it?.shortLabel() ?: "All" }, picked, { picked = it; limit = PAGE })
@@ -112,6 +115,8 @@ fun ExpenseScreen(books: Books, id: Long, save: Save, back: () -> Unit, open: (S
     val closed = books.lastClosed?.let { it >= YearMonth.from(e.spentOn) } ?: false
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf(false) }
+    var editing by rememberSaveable { mutableStateOf(false) }
+    if (editing) ExpenseSheet(books, id, save) { editing = false }
     val toast = LocalToast.current
     SubPage(
         back, focus = removing,
@@ -122,7 +127,7 @@ fun ExpenseScreen(books: Books, id: Long, save: Save, back: () -> Unit, open: (S
                 SlideToConfirm("Slide to remove", { save({ error = it }, { toast("Expense removed"); back() }) { removeExpense(id) } }, danger = true)
                 PrimaryButton("Cancel", { removing = false; error = null }, style = ButtonStyle.Alt)
             } else {
-                PrimaryButton("Edit expense", { open(Routes.editExpense(id)) }, icon = Lucide.Pencil)
+                PrimaryButton("Edit expense", { editing = true }, icon = Lucide.Pencil)
                 PrimaryButton("Remove expense", { removing = true }, style = ButtonStyle.Alt)
             }
         } },
@@ -144,9 +149,9 @@ fun ExpenseScreen(books: Books, id: Long, save: Save, back: () -> Unit, open: (S
     }
 }
 
-/** Adds an expense, or changes one when [id] is above 0. */
+/** Adds an expense, or changes one when [id] is above 0. Slides up over the page. */
 @Composable
-fun EditExpenseScreen(books: Books, id: Long, save: Save, back: () -> Unit) {
+fun ExpenseSheet(books: Books, id: Long, save: Save, close: () -> Unit) {
     val old = books.expense(id)
     if (id > 0 && old == null) return
     var name by rememberSaveable { mutableStateOf(old?.name.orEmpty()) }
@@ -157,18 +162,7 @@ fun EditExpenseScreen(books: Books, id: Long, save: Save, back: () -> Unit) {
     var reference by rememberSaveable { mutableStateOf(old?.reference.orEmpty()) }
     val toast = LocalToast.current
     var error by rememberSaveable { mutableStateOf<String?>(null) }
-    SubPage(
-        back,
-        bottom = {
-            error?.let { Note(it, error = true) }
-            PrimaryButton("Save expense", {
-                error = null
-                val e = ExpenseEntity(id.coerceAtLeast(0), name, category, area, LocalDate.parse(date), amount ?: 0, old?.repairId, reference)
-                save({ error = it }, { toast(if (old == null) "Expense added" else "Expense saved"); back() }) { saveExpense(e) }
-            }, icon = Lucide.Save)
-        },
-    ) {
-        ScreenTitle(if (old == null) "Add expense" else "Edit expense")
+    FormSheet(if (old == null) "Add expense" else "Edit expense", close) { done ->
         FormCard {
             TextRow(Lucide.Pencil, "Description", name, { name = it.take(80); error = null }, "Water supply")
             RowDivider()
@@ -183,5 +177,11 @@ fun EditExpenseScreen(books: Books, id: Long, save: Save, back: () -> Unit) {
             TextRow(Lucide.Hash, "Reference", reference, { reference = it.take(60) }, "Optional")
         }
         if (old?.repairId != null) Note("This is the cost of a repair. It is counted once.")
+        error?.let { Note(it, error = true) }
+        PrimaryButton("Save expense", {
+            error = null
+            val e = ExpenseEntity(id.coerceAtLeast(0), name, category, area, LocalDate.parse(date), amount ?: 0, old?.repairId, reference)
+            save({ error = it }, { toast(if (old == null) "Expense added" else "Expense saved"); done() }) { saveExpense(e) }
+        }, icon = Lucide.Save)
     }
 }

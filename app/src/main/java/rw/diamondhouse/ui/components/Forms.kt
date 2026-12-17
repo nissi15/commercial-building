@@ -1,5 +1,9 @@
 package rw.diamondhouse.ui.components
 
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -318,5 +322,30 @@ object TicketShape : Shape {
             for (i in count downTo 1) quadraticTo((i - 0.5f) * w, base + 2 * d, (i - 1) * w, base)
             close()
         })
+    }
+}
+
+/**
+ * A short form that slides up over the page instead of opening a new one. [content] gets `done`,
+ * which slides the panel away and then calls [close].
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun FormSheet(title: String, close: () -> Unit, content: @Composable ColumnScope.(done: () -> Unit) -> Unit) {
+    val state = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val scope = rememberCoroutineScope()
+    val done: () -> Unit = { scope.launch { state.hide() }.invokeOnCompletion { close() } }
+    ModalBottomSheet(
+        onDismissRequest = close, sheetState = state, containerColor = Dh.Canvas,
+        shape = RoundedCornerShape(topStart = 28.dp, topEnd = 28.dp),
+    ) {
+        Column(
+            Modifier.fillMaxWidth().imePadding().verticalScroll(rememberScrollState())
+                .padding(start = 14.dp, end = 14.dp, bottom = 16.dp),
+            verticalArrangement = Arrangement.spacedBy(11.dp),
+        ) {
+            Text(title, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(start = 4.dp, bottom = 2.dp))
+            content(done)
+        }
     }
 }

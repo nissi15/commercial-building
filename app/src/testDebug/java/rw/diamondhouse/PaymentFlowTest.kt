@@ -92,7 +92,7 @@ class PaymentFlowTest : WholeApp() {
 
     @Test fun bottomBarMarksTheOpenTab() {
         see("8,400,000")
-        listOf("Tenants", "Money", "More", "Home").forEach { name ->
+        listOf("Tenants", "Money", "Settings", "Home").forEach { name ->
             app.onNode(hasContentDescription(name) and hasClickAction()).performClick()
             app.waitForIdle()
             app.onNode(hasContentDescription(name) and hasClickAction()).assertIsSelected()
@@ -107,7 +107,7 @@ class PaymentFlowTest : WholeApp() {
         tap("Dec 2026"); see("45 of 45 paid"); tap("Jan 2027"); tap("Partial"); see("1 tenant"); tapIcon("Back")
         tapIcon("Money"); tapIcon("All receipts"); see("Show more"); shot("11-receipts")
         tap("Nov 2026"); see("46 receipts"); see("10,750,000")
-        tapIcon("Back"); tapIcon("More"); see("Building")
+        tapIcon("Back"); tapIcon("Settings"); see("Building")
     }
 
     @Test fun reminderOpensTheSmsAppWithTheMessage() {

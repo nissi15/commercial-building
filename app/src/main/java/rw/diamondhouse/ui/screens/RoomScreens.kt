@@ -80,6 +80,8 @@ private fun RoomCard(r: RoomRow, modifier: Modifier, onClick: () -> Unit) {
 
 @Composable
 fun RoomScreen(books: Books, code: String, save: Save, back: () -> Unit, open: (String) -> Unit) {
+    var reporting by rememberSaveable { mutableStateOf(false) }
+    if (reporting) RepairSheet(books, 0, code, save) { reporting = false }
     val r = books.roomRows.firstOrNull { it.code == code } ?: return
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val t = r.tenant
@@ -103,7 +105,7 @@ fun RoomScreen(books: Books, code: String, save: Save, back: () -> Unit, open: (
                 SumRow("Balance due", "${rwf(t.balance.coerceAtLeast(0))} RWF")
             }
         }
-        ListCard(listOf(Unit)) { ListRow("Report a repair", icon = Lucide.Wrench, onClick = { open(Routes.editRepair(room = code)) }, chevron = true) }
+        ListCard(listOf(Unit)) { ListRow("Report a repair", icon = Lucide.Wrench, onClick = { reporting = true }, chevron = true) }
     }
 }
 
