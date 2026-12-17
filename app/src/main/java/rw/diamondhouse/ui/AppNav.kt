@@ -74,7 +74,6 @@ import rw.diamondhouse.ui.screens.HistoryScreen
 import rw.diamondhouse.ui.screens.PeriodScreen
 import rw.diamondhouse.ui.screens.RepairScreen
 import rw.diamondhouse.ui.screens.RepairsScreen
-import rw.diamondhouse.ui.screens.SettingsScreen
 import rw.diamondhouse.ui.screens.EditTenantScreen
 import rw.diamondhouse.ui.screens.EndAgreementScreen
 import rw.diamondhouse.ui.screens.HomeScreen
@@ -266,7 +265,6 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             }
             page(Routes.HISTORY) { b, _ -> HistoryScreen(b, back, open) }
             page(Routes.CHANGE, number("id")) { b, a -> ChangeScreen(b, a.getLong("id"), back, open) }
-            page(Routes.SETTINGS) { _, _ -> SettingsScreen(online, switch, back, open) }
             page(Routes.PERIOD) { b, _ ->
                 PeriodScreen(b, period.takeIf { it.isNotEmpty() }?.let(YearMonth::parse) ?: b.current.month, { m ->
                     period = if (m == b.current.month) "" else m.toString()

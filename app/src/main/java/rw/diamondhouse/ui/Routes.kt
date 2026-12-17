@@ -54,7 +54,6 @@ object Routes {
     const val ADD_DOCUMENT = "addDocument?tenant={tenant}"
     const val HISTORY = "history"
     const val CHANGE = "change/{id}"
-    const val SETTINGS = "settings"
     const val PERIOD = "period"
     const val COMPARE = "compare"
 

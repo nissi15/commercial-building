@@ -86,9 +86,9 @@ class RecordsFlowTest : WholeApp() {
         tap("December 2026"); see("Rent covered"); shot("r68-month"); tap("See expenses", scroll = true); see("8 expenses")
     }
 
-    @Test fun settingsOpensItsScreens() {
-        tapIcon("More"); tap("Settings", scroll = true); see("Manager account"); shot("r69-settings")
-        tap("Archived tenants"); see("Agreements"); shot("r70-archived"); tapIcon("Back")
-        tap("Activity history"); see("Nothing has been changed yet")
+    @Test fun moreHasNoSettingsPage() {
+        tapIcon("More"); see("Import tenants"); app.onNodeWithText("Settings").assertDoesNotExist()
+        tap("Activity history", scroll = true); see("Nothing has been changed yet")
+        tapIcon("Archived tenants"); see("No archived tenants"); shot("r70-archived")
     }
 }

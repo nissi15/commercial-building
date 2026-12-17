@@ -13,8 +13,6 @@ import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
-import rw.diamondhouse.BuildConfig
-import rw.diamondhouse.data.BackupState
 import rw.diamondhouse.data.db.AuditEntity
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.Routes
@@ -95,21 +93,5 @@ fun ChangeScreen(books: Books, id: Long, back: () -> Unit, open: (String) -> Uni
             SumRow("Changed by", "Owner & manager")
             SumRow("Date", dateText(a.at))
         }
-    }
-}
-
-@Composable
-fun SettingsScreen(state: BackupState, switch: (Boolean) -> Unit, back: () -> Unit, open: (String) -> Unit) {
-    SubPage(back) {
-        ScreenTitle("Settings")
-        ListCard(listOf(Unit)) { ListRow("Manager account", state.licence(), Lucide.UserRound, onClick = { open(Routes.ACCOUNT) }, chevron = true) }
-        SyncCard(state, switch, open)
-        ListCard(
-            listOf(
-                Triple("Activity history", Lucide.History, Routes.HISTORY),
-                Triple("Archived tenants", Lucide.ArchiveRestore, Routes.agreements(archived = true)),
-            ),
-        ) { (title, icon, route) -> ListRow(title, icon = icon, onClick = { open(route) }, chevron = true) }
-        Note("Diamond House ${BuildConfig.VERSION_NAME}")
     }
 }

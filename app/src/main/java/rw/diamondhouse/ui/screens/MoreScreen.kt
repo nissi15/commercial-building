@@ -11,12 +11,14 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
+import rw.diamondhouse.BuildConfig
 import rw.diamondhouse.data.BackupState
 import rw.diamondhouse.domain.Books
 import rw.diamondhouse.ui.Routes
 import rw.diamondhouse.ui.components.CircleButton
 import rw.diamondhouse.ui.components.ListCard
 import rw.diamondhouse.ui.components.ListRow
+import rw.diamondhouse.ui.components.Note
 
 private data class Entry(val title: String, val icon: ImageVector, val value: String? = null, val subtitle: String? = null)
 
@@ -44,9 +46,7 @@ fun MoreScreen(books: Books, backup: BackupState, switch: (Boolean) -> Unit, ope
             Entry("Import tenants", Lucide.FileInput),
         ), open)
         SyncCard(backup, switch, open)
-        ListCard(listOf(Entry("Settings", Lucide.Settings))) { e ->
-            ListRow(e.title, e.subtitle, e.icon, onClick = { open(route(e.title)) }, chevron = true)
-        }
+        Note("Diamond House ${BuildConfig.VERSION_NAME}")
     }
 }
 
@@ -68,6 +68,5 @@ private fun route(title: String) = when (title) {
     "Maintenance" -> Routes.REPAIRS
     "Documents" -> Routes.documents()
     "Expenses" -> Routes.expenses()
-    "Activity history" -> Routes.HISTORY
-    else -> Routes.SETTINGS
+    else -> Routes.HISTORY
 }

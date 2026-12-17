@@ -165,7 +165,7 @@ fun AccountScreen(
                     Note(if (state.step == BackupStep.Saved) "The building stays on this phone, but changes won't be synced." else "The last changes may not be online yet. They stay on this phone.")
                     PrimaryButton("Yes, remove it", { work.start(signOut) { sure = false } }, style = ButtonStyle.Danger)
                     PrimaryButton("Cancel", { sure = false }, style = ButtonStyle.Alt)
-                } else PrimaryButton("Remove licence code", { sure = true }, style = ButtonStyle.Alt)
+                } else PrimaryButton(if (state.email == Backup.LICENCE_LOGIN) "Remove licence code" else "Sign out of this email", { sure = true }, style = ButtonStyle.Alt)
             } }
             else -> null
         },
