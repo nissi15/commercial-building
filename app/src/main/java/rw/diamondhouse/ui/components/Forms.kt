@@ -438,6 +438,7 @@ fun CornerPanel(
     title: String,
     close: () -> Unit,
     subtitle: String? = null,
+    eyebrow: String? = null,
     content: @Composable ColumnScope.(shut: (then: () -> Unit) -> Unit) -> Unit,
 ) {
     val grow = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -490,6 +491,10 @@ fun CornerPanel(
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Column(Modifier.weight(1f).padding(top = 6.dp)) {
+                            if (eyebrow != null) Row(verticalAlignment = Alignment.CenterVertically) {
+                                Box(Modifier.size(7.dp).clip(CircleShape).background(Dh.Accent))
+                                Text(eyebrow, style = MaterialTheme.typography.labelMedium, color = Dh.Accent, modifier = Modifier.padding(start = 6.dp))
+                            }
                             Text(title, style = MaterialTheme.typography.headlineLarge)
                             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium)
                         }
