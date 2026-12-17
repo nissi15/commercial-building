@@ -63,7 +63,7 @@ class PaymentFlowTest : WholeApp() {
         tap("View receipt"); see("January 2027"); shot("05-receipt")
         drawReceipt("DH-12046", "receipt-page")
         tap("Reverse payment"); see("After reversal"); shot("06-reverse")
-        tap("Confirm reversal"); see("Reversed"); see("150,000 RWF"); shot("07-reversed")
+        slide("Slide to reverse"); see("Reversed"); see("150,000 RWF"); shot("07-reversed")
         drawReceipt("DH-12046", "receipt-page-reversed")
         app.onNodeWithText("Reverse payment").assertDoesNotExist()
 

@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.LocalToast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -90,14 +91,15 @@ fun RepairScreen(books: Books, id: Long, save: Save, back: () -> Unit, open: (St
     var typed by rememberSaveable { mutableStateOf<Long?>(null) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     val done = r.status == RepairStatus.Complete
+    val toast = LocalToast.current
     SubPage(
         back, action = { CircleButton(Lucide.Pencil, "Edit repair", { open(Routes.editRepair(id)) }) },
         bottom = {
             error?.let { Note(it, error = true) }
-            if (done) PrimaryButton("Open it again", { save({ error = it }, {}) { reopenRepair(id) } }, icon = Lucide.Undo2, style = ButtonStyle.Alt)
+            if (done) PrimaryButton("Open it again", { save({ error = it }, { toast("Repair opened again") }) { reopenRepair(id) } }, icon = Lucide.Undo2, style = ButtonStyle.Alt)
             else {
-                PrimaryButton("Mark complete", { error = null; save({ error = it }, { typed = null }) { completeRepair(id, typed ?: 0) } }, icon = Lucide.Check)
-                if (r.status == RepairStatus.Open) PrimaryButton("Start repair", { save({ error = it }, {}) { startRepair(id) } }, icon = Lucide.Wrench, style = ButtonStyle.Alt)
+                PrimaryButton("Mark complete", { error = null; save({ error = it }, { typed = null; toast("Repair complete") }) { completeRepair(id, typed ?: 0) } }, icon = Lucide.Check)
+                if (r.status == RepairStatus.Open) PrimaryButton("Start repair", { save({ error = it }, { toast("Repair started") }) { startRepair(id) } }, icon = Lucide.Wrench, style = ButtonStyle.Alt)
             }
         },
     ) {
@@ -133,6 +135,7 @@ fun EditRepairScreen(books: Books, id: Long, room: String, save: Save, back: () 
     var area by rememberSaveable { mutableStateOf(old?.area ?: room.ifEmpty { SHARED_AREAS }) }
     var priority by rememberSaveable { mutableStateOf(old?.priority ?: Priority.Normal) }
     var detail by rememberSaveable { mutableStateOf(old?.detail.orEmpty()) }
+    val toast = LocalToast.current
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     SubPage(
         back,
@@ -140,7 +143,7 @@ fun EditRepairScreen(books: Books, id: Long, room: String, save: Save, back: () 
             error?.let { Note(it, error = true) }
             PrimaryButton("Save repair", {
                 error = null
-                save({ error = it }, back) { saveRepair(id.coerceAtLeast(0), title, area, priority, detail) }
+                save({ error = it }, { toast(if (old == null) "Repair reported" else "Repair saved"); back() }) { saveRepair(id.coerceAtLeast(0), title, area, priority, detail) }
             }, icon = Lucide.Check)
         },
     ) {

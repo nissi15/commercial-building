@@ -103,10 +103,9 @@ fun DhCard(
 @Composable
 fun Money(amount: Long, size: TextUnit = 37.sp, modifier: Modifier = Modifier, short: Boolean = false) {
     Row(modifier, verticalAlignment = Alignment.Bottom, horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-        Text(
+        RollingText(
             if (short) rwfShort(amount) else rwf(amount),
-            style = MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.1f),
-            maxLines = 1,
+            MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.1f),
         )
         Text(
             "RWF",

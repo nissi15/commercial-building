@@ -1,5 +1,7 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.SlideToConfirm
+import rw.diamondhouse.ui.components.LocalToast
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -127,13 +129,15 @@ fun NewRoomScreen(save: Save, back: () -> Unit) {
 fun MonthScreen(books: Books, month: YearMonth, save: Save, back: () -> Unit, open: (String) -> Unit) {
     val m: MonthSummary = books.months.firstOrNull { it.month == month } ?: return
     val next = books.nextToClose
+    val toast = LocalToast.current
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     SubPage(
         back,
         bottom = {
             error?.let { Note(it, error = true) }
-            if (m.month == next?.month) PrimaryButton(
-                "Close ${m.label}", { error = null; save({ error = it }, {}) { closeMonth(month) } }, icon = Lucide.LockKeyhole,
+            if (m.month == next?.month) SlideToConfirm(
+                "Slide to close ${m.label}", { error = null; save({ error = it }, { toast("${m.label} closed") }) { closeMonth(month) } },
+                icon = Lucide.LockKeyhole,
             )
             PrimaryButton("View receipts", { open(Routes.receipts(month = month)) }, icon = Lucide.ReceiptText, style = ButtonStyle.Alt)
         },

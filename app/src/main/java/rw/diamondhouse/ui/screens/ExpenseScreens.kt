@@ -1,5 +1,7 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.SlideToConfirm
+import rw.diamondhouse.ui.components.LocalToast
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -110,13 +112,14 @@ fun ExpenseScreen(books: Books, id: Long, save: Save, back: () -> Unit, open: (S
     val closed = books.lastClosed?.let { it >= YearMonth.from(e.spentOn) } ?: false
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf(false) }
+    val toast = LocalToast.current
     SubPage(
         back,
         bottom = if (closed) null else { {
             error?.let { Note(it, error = true) }
             if (removing) {
                 Note("It will no longer count in your totals. Activity history keeps a note of it.")
-                PrimaryButton("Yes, remove it", { save({ error = it }, back) { removeExpense(id) } }, style = ButtonStyle.Danger)
+                SlideToConfirm("Slide to remove", { save({ error = it }, { toast("Expense removed"); back() }) { removeExpense(id) } }, danger = true)
                 PrimaryButton("Cancel", { removing = false; error = null }, style = ButtonStyle.Alt)
             } else {
                 PrimaryButton("Edit expense", { open(Routes.editExpense(id)) }, icon = Lucide.Pencil)
@@ -152,6 +155,7 @@ fun EditExpenseScreen(books: Books, id: Long, save: Save, back: () -> Unit) {
     var date by rememberSaveable { mutableStateOf((old?.spentOn ?: books.today).toString()) }
     var area by rememberSaveable { mutableStateOf(old?.area ?: SHARED_AREAS) }
     var reference by rememberSaveable { mutableStateOf(old?.reference.orEmpty()) }
+    val toast = LocalToast.current
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     SubPage(
         back,
@@ -160,7 +164,7 @@ fun EditExpenseScreen(books: Books, id: Long, save: Save, back: () -> Unit) {
             PrimaryButton("Save expense", {
                 error = null
                 val e = ExpenseEntity(id.coerceAtLeast(0), name, category, area, LocalDate.parse(date), amount ?: 0, old?.repairId, reference)
-                save({ error = it }, back) { saveExpense(e) }
+                save({ error = it }, { toast(if (old == null) "Expense added" else "Expense saved"); back() }) { saveExpense(e) }
             }, icon = Lucide.Save)
         },
     ) {

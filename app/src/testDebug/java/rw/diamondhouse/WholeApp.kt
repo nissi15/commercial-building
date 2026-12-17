@@ -9,7 +9,9 @@ import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.performClick
+import androidx.compose.ui.semantics.SemanticsActions
 import androidx.compose.ui.test.performScrollTo
+import androidx.compose.ui.test.performSemanticsAction
 import androidx.compose.ui.test.performTextClearance
 import androidx.compose.ui.test.performTextInput
 import org.junit.BeforeClass
@@ -39,6 +41,13 @@ abstract class WholeApp {
         waitFor(hasContentDescription(field))
         val node = app.onAllNodes(hasContentDescription(field))[0]
         node.performScrollTo(); node.performTextClearance(); node.performTextInput(text)
+        app.waitForIdle()
+    }
+    /** A slide button ignores taps, so this uses the action TalkBack would. */
+    protected fun slide(text: String) {
+        val m = hasText(text) and hasClickAction()
+        waitFor(m)
+        app.onAllNodes(m)[0].performSemanticsAction(SemanticsActions.OnClick)
         app.waitForIdle()
     }
     protected fun tapIcon(name: String) {

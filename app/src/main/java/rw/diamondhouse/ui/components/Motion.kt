@@ -1,0 +1,178 @@
+package rw.diamondhouse.ui.components
+
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.animation.AnimatedContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.SizeTransform
+import androidx.compose.animation.core.Animatable
+import androidx.compose.animation.core.Spring
+import androidx.compose.animation.core.spring
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.animation.togetherWith
+import androidx.compose.foundation.background
+import androidx.compose.foundation.gestures.Orientation
+import androidx.compose.foundation.gestures.draggable
+import androidx.compose.foundation.gestures.rememberDraggableState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.key
+import androidx.compose.runtime.mutableIntStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.staticCompositionLocalOf
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.alpha
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.semantics.clearAndSetSemantics
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.liveRegion
+import androidx.compose.ui.semantics.LiveRegionMode
+import androidx.compose.ui.semantics.onClick
+import androidx.compose.ui.semantics.role
+import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.semantics.text
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.unit.IntOffset
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import rw.diamondhouse.ui.icons.Lucide
+import rw.diamondhouse.ui.theme.Dh
+import kotlin.math.roundToInt
+
+/**
+ * An amount whose digits roll to the new value, like a counter. Digits are matched from the right,
+ * so units stay units. Screen readers and tests see the whole number as one text.
+ */
+@Composable
+fun RollingText(text: String, style: TextStyle, modifier: Modifier = Modifier) {
+    val digits = style.copy(fontFeatureSettings = "tnum")
+    Row(modifier.clearAndSetSemantics { this.text = AnnotatedString(text) }) {
+        text.forEachIndexed { i, c ->
+            val place = text.length - i
+            key(place) {
+                if (!c.isDigit()) Text(c.toString(), style = digits, maxLines = 1)
+                else AnimatedContent(
+                    c,
+                    transitionSpec = {
+                        val up = targetState > initialState
+                        // Further left rolls a little longer, so the number settles from right to left.
+                        val time = 260 + place * 35
+                        (slideInVertically(tween(time)) { if (up) it else -it } + fadeIn(tween(time))) togetherWith
+                            (slideOutVertically(tween(time)) { if (up) -it else it } + fadeOut(tween(time / 2))) using
+                            SizeTransform(clip = true)
+                    },
+                    label = "digit",
+                ) { Text(it.toString(), style = digits, maxLines = 1) }
+            }
+        }
+    }
+}
+
+/**
+ * For steps that are hard to undo: the orange knob has to be pulled to the end, so a stray tap does
+ * nothing. Screen readers (and tests) can still activate it as one button.
+ */
+@Composable
+fun SlideToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector = Lucide.ArrowRight, danger: Boolean = false) {
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val knob = remember { Animatable(0f) }
+    var width by remember { mutableIntStateOf(0) }
+    val inset = with(LocalDensity.current) { 4.dp.toPx() }
+    val size = with(LocalDensity.current) { 43.dp.toPx() }
+    val end = (width - size - 2 * inset).coerceAtLeast(1f)
+    val confirm = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        onConfirm()
+    }
+    Box(
+        modifier.fillMaxWidth().height(51.dp).clip(CircleShape).background(if (danger) Dh.Danger else Dh.Primary)
+            .onSizeChanged { width = it.width }
+            .semantics(mergeDescendants = true) { role = Role.Button; onClick(label) { confirm(); true } },
+        contentAlignment = Alignment.CenterStart,
+    ) {
+        Text(
+            label, Modifier.align(Alignment.Center).padding(start = 40.dp).alpha((1f - knob.value / end * 1.6f).coerceIn(0f, 1f)),
+            style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1,
+        )
+        Box(
+            Modifier.offset { IntOffset((inset + knob.value).roundToInt(), 0) }.size(43.dp).clip(CircleShape).background(if (danger) Color.White else Dh.Accent)
+                .draggable(
+                    rememberDraggableState { d -> scope.launch { knob.snapTo((knob.value + d).coerceIn(0f, end)) } },
+                    Orientation.Horizontal,
+                    onDragStopped = {
+                        if (knob.value > end * 0.85f) {
+                            knob.animateTo(end, tween(90))
+                            confirm()
+                            // Back to the start in case the page stays, for example after an error.
+                            delay(700)
+                            knob.snapTo(0f)
+                        } else knob.animateTo(0f, spring(Spring.DampingRatioMediumBouncy))
+                    },
+                ),
+            contentAlignment = Alignment.Center,
+        ) { Icon(icon, null, tint = if (danger) Dh.Danger else Color.White, modifier = Modifier.size(20.dp)) }
+    }
+}
+
+/** Shows a short message at the top of the screen: `LocalToast.current("Expense saved")`. */
+val LocalToast = staticCompositionLocalOf<(String) -> Unit> { {} }
+
+/** A black pill that drops from the top for two seconds, then goes back up. */
+@Composable
+fun BoxScope.ToastHost(message: MutableState<Pair<String, Long>?>) {
+    val shown = message.value
+    var last by remember { mutableStateOf("") }
+    if (shown != null) last = shown.first
+    LaunchedEffect(shown) {
+        if (shown != null) { delay(2_200); message.value = null }
+    }
+    AnimatedVisibility(
+        shown != null,
+        Modifier.align(Alignment.TopCenter).statusBarsPadding().padding(top = 8.dp),
+        enter = slideInVertically(spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMediumLow)) { -it * 2 } + fadeIn(),
+        exit = slideOutVertically(tween(220)) { -it * 2 } + fadeOut(tween(220)),
+    ) {
+        Row(
+            Modifier.clip(CircleShape).background(Dh.Ink).padding(start = 7.dp, end = 18.dp, top = 7.dp, bottom = 7.dp)
+                .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = last },
+            horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box(Modifier.size(30.dp).clip(CircleShape).background(Dh.Accent), contentAlignment = Alignment.Center) {
+                Icon(Lucide.Check, null, tint = Color.White, modifier = Modifier.size(17.dp))
+            }
+            Text(last, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+        }
+    }
+}

@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.SlideToConfirm
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.Image
@@ -328,10 +329,7 @@ fun ReverseScreen(books: Books, paymentId: Long, back: () -> Unit, reverse: (Str
         back,
         bottom = {
             error?.let { Note(it, error = true) }
-            PrimaryButton(
-                "Confirm reversal", { error = null; reverse(reversalReasons[reason]) { error = it } },
-                icon = Lucide.Undo2, style = ButtonStyle.Danger,
-            )
+            SlideToConfirm("Slide to reverse", { error = null; reverse(reversalReasons[reason]) { error = it } }, icon = Lucide.Undo2, danger = true)
             PrimaryButton("Cancel", back, style = ButtonStyle.Alt)
         },
     ) {

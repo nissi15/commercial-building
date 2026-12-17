@@ -67,7 +67,7 @@ class BuildingFlowTest : WholeApp() {
     @Test fun endAnAgreementAndUndoIt() {
         tapIcon("Tenants"); tap("Kivu Studio", scroll = true); tap("View agreement", scroll = true)
         tap("End agreement"); see("Was ending"); tap("End agreement"); see("End the agreement with Kivu Studio on 19 Jan 2027?"); shot("37-confirm-end")
-        tap("Yes, end it"); see("Agreement ended"); see("Ends today"); see("Vacant from 20 Jan 2027"); see("150,000 RWF"); shot("38-ended")
+        slide("Slide to end it"); see("Agreement ended"); see("Ends today"); see("Vacant from 20 Jan 2027"); see("150,000 RWF"); shot("38-ended")
         tap("Done"); see("Undo ending"); see("Ends today"); shot("39-ending-agreement")
         tap("Undo ending"); see("Active"); see("End agreement")
     }
@@ -97,7 +97,7 @@ class BuildingFlowTest : WholeApp() {
         tap("Yes, import 2 tenants"); see("2 tenants · 2 rooms vacant"); see("1,020,000"); shot("34-tenants")
 
         tapIcon("More"); tap("Close ${last.label()}"); see("Open"); shot("35-close-month")
-        app.onAllNodes(hasText("Close ${last.label()}") and hasClickAction())[0].performClick()
+        slide("Slide to close ${last.label()}"); see("${last.label()} closed")
         see("Closed"); shot("36-closed")
     }
 

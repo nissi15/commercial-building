@@ -1,5 +1,7 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.SlideToConfirm
+import rw.diamondhouse.ui.components.LocalToast
 import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,6 +90,7 @@ fun DocumentScreen(
     val d = books.documents.firstOrNull { it.id == id } ?: return
     val context = LocalContext.current
     val file = remember(d.file) { files.find(d.file) }
+    val toast = LocalToast.current
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf(false) }
     SubPage(
@@ -96,7 +99,7 @@ fun DocumentScreen(
             error?.let { Note(it, error = true) }
             if (removing) {
                 Note("The file is deleted from this app. The original is not touched.")
-                PrimaryButton("Yes, remove it", { remove(d, { error = it }, back) }, style = ButtonStyle.Danger)
+                SlideToConfirm("Slide to remove", { remove(d, { error = it }, { toast("Document removed"); back() }) }, danger = true)
                 PrimaryButton("Cancel", { removing = false; error = null }, style = ButtonStyle.Alt)
             } else {
                 if (file != null) {
@@ -140,6 +143,7 @@ fun AddDocumentScreen(
         if (uri != null) { picked = uri; error = null; name = nameOf(uri).substringBeforeLast('.').take(80) }
     }
     val choose = { pick.launch(arrayOf("*/*")) }
+    val toast = LocalToast.current
     val tenants = remember(books) { listOf<Long?>(null) + books.tenants.sortedBy { it.name.lowercase() }.map { it.id } }
     SubPage(
         back,
@@ -148,7 +152,7 @@ fun AddDocumentScreen(
             val file = picked
             if (file == null) PrimaryButton("Choose file", choose, icon = Lucide.Paperclip)
             else {
-                PrimaryButton("Save document", { error = null; add(DocumentDraft(file, name, kind, tenant), { error = it }, back) }, icon = Lucide.Check)
+                PrimaryButton("Save document", { error = null; add(DocumentDraft(file, name, kind, tenant), { error = it }, { toast("Document added"); back() }) }, icon = Lucide.Check)
                 PrimaryButton("Choose another file", choose, style = ButtonStyle.Alt)
             }
         },

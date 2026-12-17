@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.SlideToConfirm
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -318,9 +319,9 @@ fun EndAgreementScreen(books: Books, tenantId: Long, save: Save, back: () -> Uni
             error?.let { Note(it, error = true) }
             if (confirming) {
                 Note("End the agreement with ${t.name} on ${dateText(day)}?", error = true)
-                PrimaryButton(
-                    "Yes, end it", { error = null; confirming = false; save({ error = it }, ended) { endAgreement(tenantId, day) } },
-                    icon = Lucide.CalendarX, style = ButtonStyle.Danger,
+                SlideToConfirm(
+                    "Slide to end it", { error = null; confirming = false; save({ error = it }, ended) { endAgreement(tenantId, day) } },
+                    icon = Lucide.CalendarX, danger = true,
                 )
                 PrimaryButton("Cancel", { confirming = false }, style = ButtonStyle.Alt)
             } else {

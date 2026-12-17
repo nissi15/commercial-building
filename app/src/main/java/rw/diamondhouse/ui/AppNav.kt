@@ -1,5 +1,9 @@
 package rw.diamondhouse.ui
 
+import rw.diamondhouse.ui.components.ToastHost
+import rw.diamondhouse.ui.components.LocalToast
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.CompositionLocalProvider
 import rw.diamondhouse.ui.icons.Doodles
 import rw.diamondhouse.ui.icons.Lucide
 import android.os.Bundle
@@ -144,6 +148,9 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
         justSignedIn = false
     }
 
+    // The message that drops from the top. The time makes the same message show again.
+    val toast = remember { mutableStateOf<Pair<String, Long>?>(null) }
+    CompositionLocalProvider(LocalToast provides { text -> toast.value = text to System.nanoTime() }) {
     Box(Modifier.fillMaxSize().background(Dh.Canvas)) {
         NavHost(
             nav, startDestination = "home",
@@ -302,6 +309,8 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
                 }
             }
         }
+        ToastHost(toast)
+    }
     }
 }
 

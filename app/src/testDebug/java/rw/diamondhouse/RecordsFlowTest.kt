@@ -27,7 +27,7 @@ class RecordsFlowTest : WholeApp() {
         shot("r51-add-expense"); tap("Save expense")
         see("10 expenses"); tap("Window glass", scroll = true); see("INV-7"); shot("r52-expense")
         tap("Edit expense"); type("Amount", "30000"); tap("Save expense"); see("30,000")
-        tap("Remove expense"); tap("Yes, remove it"); see("9 expenses")
+        tap("Remove expense"); slide("Slide to remove"); see("9 expenses")
         tap("Dec 2026"); see("8 expenses"); tap("Water supply", scroll = true); see("Its month is closed, so it can't be changed.")
         app.onNodeWithText("Edit expense").assertDoesNotExist()
         tapIcon("Back"); tap("All"); see("25 expenses"); type("Search name, category or room", "water"); see("3 expenses"); shot("r53-search")
@@ -72,7 +72,7 @@ class RecordsFlowTest : WholeApp() {
             assertEquals(Intent.ACTION_VIEW, opened.action)
             assertTrue(opened.data.toString(), opened.data.toString().startsWith("content://"))
         }
-        tap("Remove"); tap("Yes, remove it"); see("No documents yet")
+        tap("Remove"); slide("Slide to remove"); see("Document removed"); see("No documents yet")
         assertEquals(0, kept.listFiles()!!.size)
     }
 
