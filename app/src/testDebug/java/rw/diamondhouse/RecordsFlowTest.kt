@@ -77,7 +77,7 @@ class RecordsFlowTest : WholeApp() {
     }
 
     @Test fun homeShowsAnEarlierMonthAndComesBack() {
-        see("8,400,000"); tap("January 2027"); see("Statement period"); shot("r64-period")
+        see("8,400,000"); tap("January 2027"); see("10,250,000"); shot("r64-period")
         tap("December 2026"); see("Back to January 2027"); see("45 of 45"); shot("r65-home-december")
         tap("Rent status", scroll = true); see("45 of 45 paid"); tapIcon("Back")
         tap("Back to January 2027", scroll = true); see("Record payment"); see("8,400,000")

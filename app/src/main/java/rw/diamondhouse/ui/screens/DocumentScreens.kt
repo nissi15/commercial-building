@@ -94,7 +94,7 @@ fun DocumentScreen(
     var error by rememberSaveable { mutableStateOf<String?>(null) }
     var removing by rememberSaveable { mutableStateOf(false) }
     SubPage(
-        back,
+        back, focus = removing,
         bottom = {
             error?.let { Note(it, error = true) }
             if (removing) {
@@ -139,6 +139,7 @@ fun AddDocumentScreen(
     var tenant by rememberSaveable { mutableStateOf(tenantId) }
     var kind by rememberSaveable { mutableStateOf(DocumentKind.Agreement) }
     var error by rememberSaveable { mutableStateOf<String?>(null) }
+    var saving by remember { mutableStateOf(false) }
     val pick = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
         if (uri != null) { picked = uri; error = null; name = nameOf(uri).substringBeforeLast('.').take(80) }
     }
@@ -152,7 +153,12 @@ fun AddDocumentScreen(
             val file = picked
             if (file == null) PrimaryButton("Choose file", choose, icon = Lucide.Paperclip)
             else {
-                PrimaryButton("Save document", { error = null; add(DocumentDraft(file, name, kind, tenant), { error = it }, { toast("Document added"); back() }) }, icon = Lucide.Check)
+                PrimaryButton(if (saving) "Saving…" else "Save document", {
+                    if (!saving) {
+                        saving = true; error = null
+                        add(DocumentDraft(file, name, kind, tenant), { error = it; saving = false }, { toast("Document added"); back() })
+                    }
+                }, icon = Lucide.Check)
                 PrimaryButton("Choose another file", choose, style = ButtonStyle.Alt)
             }
         },

@@ -1,5 +1,7 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.CrossfadeIcon
+import rw.diamondhouse.ui.components.pulse
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -317,10 +319,10 @@ private fun ChooseStep(
                 verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(11.dp),
             ) {
                 Box(
-                    Modifier.size(24.dp).clip(CircleShape).background(if (on) Dh.Accent else Color.Transparent)
+                    Modifier.pulse(on).size(24.dp).clip(CircleShape).background(if (on) Dh.Accent else Color.Transparent)
                         .border(1.5.dp, if (on) Dh.Accent else Color(0xFFB9BAC1), CircleShape),
                     contentAlignment = Alignment.Center,
-                ) { if (on) Icon(Lucide.Check, null, tint = Color.White, modifier = Modifier.size(14.dp)) }
+                ) { CrossfadeIcon(if (on) Lucide.Check else null, Color.White, Modifier.size(14.dp)) }
                 Column(Modifier.weight(1f)) {
                     Text(t.name, style = MaterialTheme.typography.titleSmall, maxLines = 1)
                     Text(

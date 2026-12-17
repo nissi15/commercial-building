@@ -314,7 +314,7 @@ fun EndAgreementScreen(books: Books, tenantId: Long, save: Save, back: () -> Uni
     val day = LocalDate.parse(dayText)
     val (due, credit) = books.afterEnding(tenantId, day)
     SubPage(
-        back,
+        back, focus = confirming,
         bottom = {
             error?.let { Note(it, error = true) }
             if (confirming) {

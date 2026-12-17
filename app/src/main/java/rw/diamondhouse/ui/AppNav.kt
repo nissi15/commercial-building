@@ -75,7 +75,6 @@ import rw.diamondhouse.ui.screens.EditRepairScreen
 import rw.diamondhouse.ui.screens.ExpenseScreen
 import rw.diamondhouse.ui.screens.ExpensesScreen
 import rw.diamondhouse.ui.screens.HistoryScreen
-import rw.diamondhouse.ui.screens.PeriodScreen
 import rw.diamondhouse.ui.screens.RepairScreen
 import rw.diamondhouse.ui.screens.RepairsScreen
 import rw.diamondhouse.ui.screens.EditTenantScreen
@@ -160,7 +159,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             fun page(route: String, vararg args: NamedNavArgument, content: @Composable (Books, Bundle) -> Unit) {
                 composable(route, args.toList()) { e -> books?.let { content(it, e.arguments ?: Bundle.EMPTY) } }
             }
-            page(Routes.HOME) { b, _ -> HomeScreen(b, online, period.takeIf { it.isNotEmpty() }?.let(YearMonth::parse), { period = "" }, open) }
+            page(Routes.HOME) { b, _ -> HomeScreen(b, online, period.takeIf { it.isNotEmpty() }?.let(YearMonth::parse), { period = "" }, { m -> period = if (m == b.current.month) "" else m.toString() }, open) }
             page(Routes.TENANTS) { b, _ -> TenantsScreen(b, open) }
             page(Routes.MONEY) { b, _ -> MoneyScreen(b, open) }
             page(Routes.MORE) { b, _ -> MoreScreen(b, online, switch, open) }
@@ -272,12 +271,6 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             }
             page(Routes.HISTORY) { b, _ -> HistoryScreen(b, back, open) }
             page(Routes.CHANGE, number("id")) { b, a -> ChangeScreen(b, a.getLong("id"), back, open) }
-            page(Routes.PERIOD) { b, _ ->
-                PeriodScreen(b, period.takeIf { it.isNotEmpty() }?.let(YearMonth::parse) ?: b.current.month, { m ->
-                    period = if (m == b.current.month) "" else m.toString()
-                    back()
-                }, back, open)
-            }
             page(Routes.COMPARE) { b, _ -> CompareScreen(b, back, open) }
         }
         // A tenant's page keeps the bar with Tenants lit, as in the design.

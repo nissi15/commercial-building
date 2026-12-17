@@ -156,7 +156,7 @@ fun AccountScreen(
     var sure by rememberSaveable { mutableStateOf(false) }
     val signedIn = state.step != BackupStep.NotSetUp && state.step != BackupStep.SignedOut
     SubPage(
-        back,
+        back, focus = sure,
         bottom = when {
             state.step == BackupStep.SignedOut -> { { PrimaryButton("Enter licence code", { open(Routes.SIGN_IN) }, icon = Lucide.ArrowRight) } }
             signedIn -> { {

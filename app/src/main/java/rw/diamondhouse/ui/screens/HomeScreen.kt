@@ -1,5 +1,19 @@
 package rw.diamondhouse.ui.screens
 
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.draw.rotate
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedVisibility
+import rw.diamondhouse.ui.components.rwf
+import rw.diamondhouse.ui.components.reveal
 import rw.diamondhouse.ui.icons.Lucide
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
@@ -47,7 +61,8 @@ import rw.diamondhouse.ui.theme.Dh
 import java.time.YearMonth
 
 @Composable
-fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: () -> Unit, open: (String) -> Unit) {
+fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: () -> Unit, choose: (YearMonth) -> Unit, open: (String) -> Unit) {
+    var picking by rememberSaveable { mutableStateOf(false) }
     val month = books.months.firstOrNull { it.month == shown } ?: books.current
     val past = month != books.current
     val rent = remember(books, month) { if (past) books.rentFor(month.month).filter { it.status != RentStatus.NoRent } else emptyList() }
@@ -61,13 +76,37 @@ fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: ()
     }) {
         DhCard(padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp), spacing = 0.dp) {
             Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                Row(Modifier.weight(1f).pressable { open(Routes.PERIOD) }, verticalAlignment = Alignment.CenterVertically) {
+                Row(Modifier.weight(1f).pressable { picking = !picking }, verticalAlignment = Alignment.CenterVertically) {
                     Text(month.label, style = MaterialTheme.typography.bodyLarge.copy(fontSize = 17.sp))
-                    Icon(Lucide.ChevronDown, null, modifier = Modifier.size(18.dp))
+                    val turn by animateFloatAsState(if (picking) 180f else 0f, label = "chevron")
+                    Icon(Lucide.ChevronDown, null, modifier = Modifier.size(18.dp).rotate(turn))
                 }
                 val (text, tone, icon) = backup.tag()
                 // Only a label, unless the manager has to choose a building.
                 Box(if (backup.asks) Modifier.pressable { open(Routes.BACKUP) } else Modifier) { Tag(text, tone, icon) }
+            }
+            AnimatedVisibility(picking, enter = expandVertically() + fadeIn(), exit = shrinkVertically() + fadeOut()) {
+                Column(Modifier.padding(top = 12.dp)) {
+                    books.months.reversed().forEach { m ->
+                        Row(
+                            Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp))
+                                .background(if (m == month) Dh.AccentSoft else Color.Transparent)
+                                .pressable { picking = false; choose(m.month) }.padding(horizontal = 12.dp, vertical = 12.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            Text(m.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
+                            Text(rwf(m.received), style = MaterialTheme.typography.bodyMedium)
+                        }
+                    }
+                    Row(
+                        Modifier.fillMaxWidth().clip(RoundedCornerShape(14.dp)).pressable { picking = false; open(Routes.COMPARE) }
+                            .padding(horizontal = 12.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(Lucide.ChartNoAxesColumn, null, tint = Dh.Accent, modifier = Modifier.size(18.dp))
+                        Text("Compare months", style = MaterialTheme.typography.titleSmall, color = Dh.Accent)
+                    }
+                }
             }
             Spacer(Modifier.height(22.dp))
             Money(month.received)
@@ -138,7 +177,7 @@ private fun ChartCard(icon: ImageVector, label: String, amount: Long, modifier: 
 /** 36 of 45 as rounded pills, 15 per row, like the prototype's rent gauge. */
 @Composable
 fun Gauge(filled: Int, total: Int, perRow: Int = 15) {
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(Modifier.reveal(), verticalArrangement = Arrangement.spacedBy(4.dp)) {
         (0 until total).chunked(perRow).forEach { row ->
             Row(horizontalArrangement = Arrangement.spacedBy(3.dp)) {
                 row.forEach { i ->
@@ -156,7 +195,7 @@ fun Gauge(filled: Int, total: Int, perRow: Int = 15) {
 @Composable
 fun AreaLine(values: List<Long>) {
     if (values.size < 2) return
-    Canvas(Modifier.fillMaxWidth().height(52.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(52.dp).reveal(150)) {
         val max = values.max().coerceAtLeast(1).toFloat()
         val step = size.width / (values.size - 1)
         val points = values.mapIndexed { i, v -> Offset(i * step, size.height * (1f - v / max * 0.85f)) }
@@ -176,7 +215,7 @@ fun AreaLine(values: List<Long>) {
 @Composable
 fun Bars(values: List<Long>) {
     if (values.isEmpty()) return
-    Canvas(Modifier.fillMaxWidth().height(52.dp)) {
+    Canvas(Modifier.fillMaxWidth().height(52.dp).reveal(250)) {
         val max = values.max().coerceAtLeast(1).toFloat()
         val gap = 6.dp.toPx()
         val w = (size.width - gap * (values.size - 1)) / values.size

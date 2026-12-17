@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.components
 
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -87,11 +88,14 @@ fun SubPage(
     action: @Composable () -> Unit = {},
     bottom: (@Composable ColumnScope.() -> Unit)? = null,
     endSpace: androidx.compose.ui.unit.Dp = 18.dp,
+    /** True while the bottom asks to confirm something: the page behind it dims, so the question stands out. */
+    focus: Boolean = false,
     content: @Composable ColumnScope.() -> Unit,
 ) {
+    val behind by androidx.compose.animation.core.animateFloatAsState(if (focus) 0.3f else 1f, label = "focus")
     Column(Modifier.fillMaxSize().statusBarsPadding().navigationBarsPadding().imePadding()) {
         Column(
-            Modifier.weight(1f).verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
+            Modifier.weight(1f).graphicsLayer { alpha = behind }.verticalScroll(rememberScrollState()).padding(horizontal = 14.dp),
             verticalArrangement = Arrangement.spacedBy(11.dp),
         ) {
             if (showBack) Row(Modifier.fillMaxWidth().padding(top = 8.dp), verticalAlignment = Alignment.CenterVertically) {

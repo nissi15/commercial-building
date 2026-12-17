@@ -1,5 +1,14 @@
 package rw.diamondhouse.ui.components
 
+import androidx.compose.ui.draw.blur
+import androidx.compose.ui.graphics.drawscope.clipRect
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.animation.core.animateDp
+import androidx.compose.animation.EnterExitState
+import androidx.compose.animation.scaleOut
+import androidx.compose.animation.scaleIn
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.AnimatedVisibility
@@ -123,17 +132,22 @@ fun SlideToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Mo
         contentAlignment = Alignment.CenterStart,
     ) {
         Text(
-            label, Modifier.align(Alignment.Center).padding(start = 40.dp).alpha((1f - knob.value / end * 1.6f).coerceIn(0f, 1f)),
+            label, Modifier.align(Alignment.Center).padding(start = 40.dp).alpha((1f - knob.value.coerceAtLeast(0f) / end * 1.6f).coerceIn(0f, 1f)),
             style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1,
         )
         Box(
             Modifier.offset { IntOffset((inset + knob.value).roundToInt(), 0) }.size(43.dp).clip(CircleShape).background(if (danger) Color.White else Dh.Accent)
                 .draggable(
-                    rememberDraggableState { d -> scope.launch { knob.snapTo((knob.value + d).coerceIn(0f, end)) } },
+                    rememberDraggableState { d ->
+                        scope.launch {
+                            val past = knob.value > end || knob.value < 0f
+                            knob.snapTo((knob.value + d * if (past) 0.3f else 1f).coerceIn(-size * 0.4f, end + size * 0.5f))
+                        }
+                    },
                     Orientation.Horizontal,
                     onDragStopped = {
                         if (knob.value > end * 0.85f) {
-                            knob.animateTo(end, tween(90))
+                            knob.animateTo(end, spring(Spring.DampingRatioMediumBouncy))
                             confirm()
                             // Back to the start in case the page stays, for example after an error.
                             delay(700)
@@ -169,10 +183,50 @@ fun BoxScope.ToastHost(message: MutableState<Pair<String, Long>?>) {
                 .semantics { liveRegion = LiveRegionMode.Polite; contentDescription = last },
             horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically,
         ) {
-            Box(Modifier.size(30.dp).clip(CircleShape).background(Dh.Accent), contentAlignment = Alignment.Center) {
+            Box(Modifier.pulse(shown).size(30.dp).clip(CircleShape).background(Dh.Accent), contentAlignment = Alignment.Center) {
                 Icon(Lucide.Check, null, tint = Color.White, modifier = Modifier.size(17.dp))
             }
             Text(last, style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1)
+        }
+    }
+}
+
+/** Pulse to confirm: a quick swell and settle each time [key] changes, but not when first shown. */
+@Composable
+fun Modifier.pulse(key: Any?): Modifier {
+    val scale = remember { Animatable(1f) }
+    var first by remember { mutableStateOf(true) }
+    LaunchedEffect(key) {
+        if (first) { first = false; return@LaunchedEffect }
+        scale.animateTo(1.12f, tween(110))
+        scale.animateTo(1f, spring(Spring.DampingRatioMediumBouncy, Spring.StiffnessMedium))
+    }
+    return graphicsLayer { scaleX = scale.value; scaleY = scale.value }
+}
+
+/** Reveal with a mask: the content is wiped in from the left the first time it shows. */
+@Composable
+fun Modifier.reveal(delayMillis: Int = 0): Modifier {
+    val shown = remember { Animatable(0f) }
+    LaunchedEffect(Unit) { shown.animateTo(1f, tween(650, delayMillis, FastOutSlowInEasing)) }
+    return drawWithContent { clipRect(right = size.width * shown.value) { this@drawWithContent.drawContent() } }
+}
+
+/** Crossfade icons with blur: the old icon blurs and shrinks away while the new one sharpens in. */
+@Composable
+fun CrossfadeIcon(icon: ImageVector?, tint: Color, modifier: Modifier = Modifier) {
+    AnimatedContent(
+        icon,
+        transitionSpec = {
+            (fadeIn(tween(220)) + scaleIn(tween(220), initialScale = 0.6f)) togetherWith
+                (fadeOut(tween(160)) + scaleOut(tween(160), targetScale = 0.6f))
+        },
+        label = "icon",
+    ) { shown ->
+        if (shown != null) {
+            // The blur follows the fade, so the change reads as soft rather than a jump.
+            val blur by transition.animateDp(label = "blur") { if (it == EnterExitState.Visible) 0.dp else 4.dp }
+            Icon(shown, null, tint = tint, modifier = modifier.blur(blur))
         }
     }
 }

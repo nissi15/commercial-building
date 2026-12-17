@@ -1,5 +1,6 @@
 package rw.diamondhouse.ui.screens
 
+import rw.diamondhouse.ui.components.reveal
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -38,23 +39,6 @@ import rw.diamondhouse.ui.icons.Lucide
 import rw.diamondhouse.ui.theme.Dh
 import java.time.YearMonth
 
-/** Chooses the month Home shows. */
-@Composable
-fun PeriodScreen(books: Books, shown: YearMonth, choose: (YearMonth) -> Unit, back: () -> Unit, open: (String) -> Unit) {
-    SubPage(back, bottom = { PrimaryButton("Compare months", { open(Routes.COMPARE) }, icon = Lucide.ChartNoAxesColumn) }) {
-        ScreenTitle("Statement period", "Rent collected each month, in RWF")
-        ListCard(books.months.reversed()) { m ->
-            val state = if (m.month == books.current.month) "This month" else if (m.closed) "Closed" else "Not closed yet"
-            ListRow(m.label, state, if (m.month == shown) Lucide.CalendarCheck else Lucide.Calendar, onClick = { choose(m.month) }) {
-                Column(horizontalAlignment = Alignment.End) {
-                    Text(rwf(m.received), style = MaterialTheme.typography.titleSmall)
-                    if (m.month == shown) Text("On Home", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-        }
-    }
-}
-
 private enum class Measure(val label: String, val of: (MonthSummary) -> Long, val help: String) {
     Received("Received", { it.received }, "Counted in the month the money came in, even if it was for another month."),
     Covered("Rent covered", { it.covered }, "Counted in the month the rent was for, even if it was paid early or late."),
@@ -89,7 +73,7 @@ fun CompareScreen(books: Books, back: () -> Unit, open: (String) -> Unit) {
                     Text(m.label, Modifier.weight(1f), style = MaterialTheme.typography.titleSmall)
                     Text(rwf(amount), style = MaterialTheme.typography.titleSmall)
                 }
-                Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Dh.GaugeEmpty)) {
+                Box(Modifier.fillMaxWidth().height(7.dp).clip(CircleShape).background(Dh.GaugeEmpty).reveal()) {
                     Box(Modifier.fillMaxWidth(amount.toFloat() / largest).height(7.dp).clip(CircleShape).background(Dh.Accent))
                 }
                 Text(

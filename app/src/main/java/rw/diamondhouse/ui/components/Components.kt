@@ -75,7 +75,7 @@ fun Modifier.pressable(onClick: () -> Unit): Modifier {
     val source = remember { MutableInteractionSource() }
     val pressed by source.collectIsPressedAsState()
     return this
-        .scale(if (pressed) 0.98f else 1f)
+        .scale(if (pressed) 0.96f else 1f)
         .clickable(interactionSource = source, indication = null, onClick = onClick)
 }
 
@@ -106,6 +106,7 @@ fun Money(amount: Long, size: TextUnit = 37.sp, modifier: Modifier = Modifier, s
         RollingText(
             if (short) rwfShort(amount) else rwf(amount),
             MaterialTheme.typography.displayLarge.copy(fontSize = size, lineHeight = size * 1.1f),
+            Modifier.pulse(amount),
         )
         Text(
             "RWF",
@@ -156,7 +157,7 @@ enum class ButtonStyle { Primary, Alt, Danger }
 @Composable
 fun CircleButton(icon: ImageVector, description: String, onClick: () -> Unit, modifier: Modifier = Modifier) {
     Box(
-        modifier.size(40.dp).clip(CircleShape).background(Dh.Circle).pressable(onClick),
+        modifier.size(44.dp).clip(CircleShape).background(Dh.Circle).pressable(onClick),
         contentAlignment = Alignment.Center,
     ) { Icon(icon, description, tint = Dh.Primary, modifier = Modifier.size(19.dp)) }
 }
@@ -175,7 +176,7 @@ fun Tag(text: String, tone: TagTone = TagTone.Neutral, icon: ImageVector? = null
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
     ) {
-        if (icon != null) Icon(icon, null, tint = fg, modifier = Modifier.size(14.dp))
+        if (icon != null) CrossfadeIcon(icon, fg, Modifier.size(14.dp))
         Text(text, style = MaterialTheme.typography.labelSmall, color = fg)
     }
 }
@@ -292,7 +293,7 @@ fun <T> SortMenu(options: List<T>, selected: T, label: (T) -> String, onSelect: 
     var open by remember { androidx.compose.runtime.mutableStateOf(false) }
     Box(modifier) {
         Row(
-            Modifier.clip(CircleShape).pressable { open = true }.padding(horizontal = 6.dp, vertical = 8.dp)
+            Modifier.clip(CircleShape).pressable { open = true }.padding(horizontal = 8.dp, vertical = 13.dp)
                 .semantics { contentDescription = "Sort by " + label(selected) },
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(6.dp),

@@ -114,7 +114,7 @@ fun ExpenseScreen(books: Books, id: Long, save: Save, back: () -> Unit, open: (S
     var removing by rememberSaveable { mutableStateOf(false) }
     val toast = LocalToast.current
     SubPage(
-        back,
+        back, focus = removing,
         bottom = if (closed) null else { {
             error?.let { Note(it, error = true) }
             if (removing) {
