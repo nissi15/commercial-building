@@ -50,6 +50,8 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.draw.scale
 import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -403,6 +405,12 @@ fun MonthPicker(months: List<String>, selected: Int, onSelect: (Int) -> Unit, mo
     }
 }
 
+/** A soft diagonal gradient: a lighter shade at the top left, a deeper one at the bottom right. */
+fun cardGradient(color: Color): Brush = Brush.linearGradient(
+    listOf(lerp(color, Color.White, 0.16f), color, lerp(color, Color.Black, 0.12f)),
+    start = Offset(0f, 0f), end = Offset(Float.POSITIVE_INFINITY, Float.POSITIVE_INFINITY),
+)
+
 /**
  * A bold card with two fading copies peeking out above it, like a small stack, and a faint dot grain.
  * [frame] puts a 4dp white border round it.
@@ -425,8 +433,12 @@ fun StackedCard(
                 .layeredShadow(outer, 1.4f)
                 .clip(outer)
                 .then(if (frame) Modifier.background(Color.White).padding(4.dp).clip(inner) else Modifier)
-                .background(color)
+                .background(cardGradient(color))
                 .drawBehind {
+                    drawRect(Brush.radialGradient(
+                        listOf(Color.White.copy(alpha = 0.16f), Color.Transparent),
+                        center = Offset(size.width * 0.15f, 0f), radius = size.width * 0.75f,
+                    ))
                     val step = 13.dp.toPx(); val r = 0.9.dp.toPx()
                     var y = step / 2
                     while (y < size.height) {

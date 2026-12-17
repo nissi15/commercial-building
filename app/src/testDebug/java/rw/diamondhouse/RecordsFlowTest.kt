@@ -6,6 +6,8 @@ import android.net.Uri
 import androidx.compose.ui.semantics.SemanticsProperties
 import androidx.compose.ui.semantics.getOrNull
 import androidx.compose.ui.test.hasText
+import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
@@ -112,6 +114,11 @@ class RecordsFlowTest : WholeApp() {
         assertEquals(first + 1, where()); shot("r70-next-tenant")
         app.onAllNodes(hasText(" of ", substring = true))[0].performTouchInput { swipeRight(startX = left - 200f, endX = right + 400f) }
         see("Kivu Studio"); assertEquals(first, where())
+    }
+
+    @Test fun dueThisWeekOpensAListToRemind() {
+        see("Due this week"); tap("Due this week", scroll = true); shot("r70-due-week")
+        app.onAllNodesWithText("Remind all", substring = true).onFirst().assertExists()
     }
 
     @Test fun bellOpensWhatNeedsAttention() {

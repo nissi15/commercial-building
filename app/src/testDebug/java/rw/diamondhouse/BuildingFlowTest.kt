@@ -55,7 +55,7 @@ class BuildingFlowTest : WholeApp() {
     }
 
     @Test fun roomsAndAgreements() {
-        see("8,400,000"); tap("Vacant rooms"); see("48 rooms · 3 vacant"); see("D10"); shot("26-rooms-vacant")
+        see("8,400,000"); tapIcon("Settings"); tap("Rooms", scroll = true); tap("Vacant"); see("48 rooms · 3 vacant"); see("D10"); shot("26-rooms-vacant")
         tap("All"); see("A01"); shot("27-rooms"); tapIcon("Add room"); type("Room", "E1"); tap("Save room")
         see("49 rooms · 4 vacant"); tap("E1", scroll = true); see("Free to rent"); shot("28-room")
         tap("Remove room"); see("48 rooms · 3 vacant")

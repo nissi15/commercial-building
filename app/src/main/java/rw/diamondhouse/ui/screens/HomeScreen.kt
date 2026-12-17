@@ -1,5 +1,16 @@
 package rw.diamondhouse.ui.screens
 
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.selected
+import androidx.compose.ui.semantics.semantics
+import java.time.LocalDate
+import rw.diamondhouse.domain.TenantRow
+import rw.diamondhouse.ui.components.FormSheet
+import rw.diamondhouse.ui.components.ListCard
+import rw.diamondhouse.ui.components.ListRow
+import rw.diamondhouse.ui.components.Note
+import rw.diamondhouse.ui.components.dateText
 import rw.diamondhouse.ui.components.tactile
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -85,7 +96,10 @@ import rw.diamondhouse.ui.theme.Dh
 import java.time.YearMonth
 
 @Composable
-fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: () -> Unit, choose: (YearMonth) -> Unit, open: (String) -> Unit) {
+fun HomeScreen(
+    books: Books, backup: BackupState, shown: YearMonth?, showNow: () -> Unit, choose: (YearMonth) -> Unit, open: (String) -> Unit,
+    template: String = "", saveTemplate: (String) -> Unit = {},
+) {
     var picking by rememberSaveable { mutableStateOf(false) }
     val month = books.months.firstOrNull { it.month == shown } ?: books.current
     val past = month != books.current
@@ -95,6 +109,11 @@ fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: ()
     var alertsOpen by rememberSaveable { mutableStateOf(false) }
     val alerts = remember(books, backup) { alertsFor(books, backup) }
     if (alertsOpen) AlertsIsland(alerts, { alertsOpen = false }, open)
+    val week = remember(books) { dueThisWeek(books) }
+    var weekOpen by rememberSaveable { mutableStateOf(false) }
+    var remindIds by rememberSaveable { mutableStateOf<List<Long>?>(null) }
+    if (weekOpen) DueWeekSheet(books, week, { weekOpen = false }, { remindIds = it; weekOpen = false }, open)
+    remindIds?.let { ids -> ReminderSheet(books, ids, template, saveTemplate) { remindIds = null } }
     TabPage(header = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Diamond House", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
@@ -167,10 +186,7 @@ fun HomeScreen(books: Books, backup: BackupState, shown: YearMonth?, showNow: ()
             Gauge(paid, total)
         }
 
-        Row(horizontalArrangement = Arrangement.spacedBy(11.dp)) {
-            Stat(Lucide.DoorClosed, books.vacant.size.toString(), "Vacant rooms", Modifier.weight(1f)) { open(Routes.rooms(vacantOnly = true)) }
-            Stat(Lucide.Wrench, books.openRepairs.toString(), "Open repairs", Modifier.weight(1f)) { open(Routes.REPAIRS) }
-        }
+        DueWeekCard(books, week) { weekOpen = true }
 
         DhCard(onClick = { open(Routes.reminders()) }, padding = PaddingValues(horizontal = 17.dp, vertical = 15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -384,5 +400,129 @@ private fun IslandRow(icon: ImageVector, title: String, detail: String, onClick:
             Text(detail, style = MaterialTheme.typography.bodySmall, color = Color.White.copy(alpha = 0.6f))
         }
         if (onClick != null) Icon(Lucide.ChevronRight, null, tint = Color.White.copy(alpha = 0.5f), modifier = Modifier.size(18.dp))
+    }
+}
+
+/** Rent coming due: a tenant, the day it is due, and what is still to pay for that month. */
+private class Due(val tenant: TenantRow, val on: LocalDate, val amount: Long)
+
+/** Unpaid rent falling due from today to six days on. Rent already late is not here; the bell and Payments due cover it. */
+private fun dueThisWeek(books: Books): List<Due> {
+    val first = books.today
+    val last = first.plusDays(6)
+    val months = listOf(YearMonth.from(first), YearMonth.from(last)).distinct()
+    return books.tenants.flatMap { t ->
+        val lines = books.statement(t.id)?.months?.associateBy { it.month } ?: emptyMap()
+        months.mapNotNull { m ->
+            val day = books.dueDate(t.id, m) ?: return@mapNotNull null
+            val owing = lines[m]?.owing ?: 0
+            if (owing > 0 && !day.isBefore(first) && !day.isAfter(last)) Due(t, day, owing) else null
+        }
+    }.sortedWith(compareBy<Due> { it.on }.thenByDescending { it.amount })
+}
+
+private fun dayWord(today: LocalDate, d: LocalDate) = when (d) {
+    today -> "Today"
+    today.plusDays(1) -> "Tomorrow · ${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.UK)} ${dateText(d).substringBeforeLast(' ')}"
+    else -> "${d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.UK)} ${dateText(d).substringBeforeLast(' ')}"
+}
+
+/** The week ahead on Home: how many are due, how many today, and a bar for each of the next seven days. */
+@Composable
+private fun DueWeekCard(books: Books, week: List<Due>, onClick: () -> Unit) {
+    val today = books.today
+    val days = (0..6).map { today.plusDays(it.toLong()) }
+    val perDay = days.map { d -> week.count { it.on == d } }
+    val most = perDay.maxOrNull()?.coerceAtLeast(1) ?: 1
+    val todayCount = perDay[0]
+    DhCard(onClick = onClick, padding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp), spacing = 0.dp) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Lucide.CalendarDays, null, modifier = Modifier.size(18.dp))
+            Text("Due this week", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 7.dp).weight(1f))
+            Icon(Lucide.ChevronRight, null, tint = Dh.Muted, modifier = Modifier.size(18.dp))
+        }
+        Spacer(Modifier.height(10.dp))
+        if (week.isEmpty()) {
+            Text("Nobody due this week", style = MaterialTheme.typography.titleMedium)
+            Text("Rent still to come shows here a week ahead", style = MaterialTheme.typography.bodyMedium)
+        } else {
+            Row(verticalAlignment = Alignment.Bottom) {
+                Text("${week.map { it.tenant.id }.distinct().size}", style = MaterialTheme.typography.headlineLarge)
+                Text(
+                    if (week.map { it.tenant.id }.distinct().size == 1) " tenant" else " tenants",
+                    style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 4.dp),
+                )
+                Spacer(Modifier.weight(1f))
+                Text("${rwf(week.sumOf { it.amount })} RWF", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp))
+            }
+            if (todayCount > 0) Text("$todayCount due today", style = MaterialTheme.typography.labelMedium, color = Dh.Accent)
+            else Text("None due today", style = MaterialTheme.typography.bodyMedium)
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(Modifier.fillMaxWidth().height(58.dp).reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+            days.forEachIndexed { i, d ->
+                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+                    val n = perDay[i]
+                    Box(
+                        Modifier.fillMaxWidth().height(if (n == 0) 5.dp else (10 + 26 * n / most).dp).clip(RoundedCornerShape(6.dp))
+                            .background(if (n == 0) Dh.GaugeEmpty else if (i == 0) Dh.Accent else Dh.Primary),
+                    )
+                    Spacer(Modifier.height(5.dp))
+                    Text(
+                        d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.UK).take(1),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = if (i == 0) Dh.Ink else Dh.Muted,
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** The week, slid up: a row of days to pick from, and the tenants due on each, with Remind beside each one. */
+@Composable
+private fun DueWeekSheet(books: Books, week: List<Due>, close: () -> Unit, remind: (List<Long>) -> Unit, open: (String) -> Unit) {
+    val today = books.today
+    val days = (0..6).map { today.plusDays(it.toLong()) }
+    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    val shown = picked?.let { p -> week.filter { it.on.toString() == p } } ?: week
+    FormSheet("Due this week", close) {
+        Text(
+            "${week.map { it.tenant.id }.distinct().size} tenants · ${rwf(week.sumOf { it.amount })} RWF",
+            style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 4.dp),
+        )
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            days.forEach { d ->
+                val on = picked == d.toString()
+                val any = week.any { it.on == d }
+                Column(
+                    Modifier.weight(1f).tactile({ picked = if (on) null else d.toString() }, 0.92f).clip(RoundedCornerShape(14.dp))
+                        .background(if (on) Dh.Primary else Color.White).padding(vertical = 8.dp)
+                        .semantics { selected = on; contentDescription = dateText(d) },
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                ) {
+                    Text(d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.UK), style = MaterialTheme.typography.labelSmall, color = if (on) Color.White.copy(alpha = 0.7f) else Dh.Muted)
+                    Text("${d.dayOfMonth}", style = MaterialTheme.typography.titleSmall, color = if (on) Color.White else Dh.Ink)
+                    Box(Modifier.padding(top = 3.dp).size(5.dp).clip(CircleShape).background(if (any) Dh.Accent else Color.Transparent))
+                }
+            }
+        }
+        if (shown.isEmpty()) Note(if (picked == null) "Nobody has rent due in the next seven days." else "Nobody is due that day.")
+        shown.groupBy { it.on }.forEach { (day, list) ->
+            Text(dayWord(today, day), style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
+            ListCard(list) { due ->
+                ListRow(due.tenant.name, "Room ${due.tenant.room}", Lucide.Building2, onClick = { close(); open(Routes.tenant(due.tenant.id)) }) {
+                    Text(rwf(due.amount), style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        "Remind", style = MaterialTheme.typography.labelSmall,
+                        modifier = Modifier.padding(start = 10.dp).tactile({ remind(listOf(due.tenant.id)) }).clip(CircleShape)
+                            .background(Dh.Chip).padding(horizontal = 11.dp, vertical = 7.dp),
+                    )
+                }
+            }
+        }
+        if (shown.isNotEmpty()) {
+            val ids = shown.map { it.tenant.id }.distinct()
+            PrimaryButton(if (ids.size == 1) "Remind ${shown[0].tenant.name}" else "Remind all ${ids.size}", { remind(ids) }, icon = Lucide.MessageCircle)
+        }
     }
 }

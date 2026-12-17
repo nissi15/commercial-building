@@ -159,7 +159,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
             fun page(route: String, vararg args: NamedNavArgument, content: @Composable (Books, Bundle) -> Unit) {
                 composable(route, args.toList()) { e -> books?.let { content(it, e.arguments ?: Bundle.EMPTY) } }
             }
-            page(Routes.HOME) { b, _ -> HomeScreen(b, online, period.takeIf { it.isNotEmpty() }?.let(YearMonth::parse), { period = "" }, { m -> period = if (m == b.current.month) "" else m.toString() }, open) }
+            page(Routes.HOME) { b, _ -> HomeScreen(b, online, period.takeIf { it.isNotEmpty() }?.let(YearMonth::parse), { period = "" }, { m -> period = if (m == b.current.month) "" else m.toString() }, open, vm.settings.reminderTemplate, { vm.settings.reminderTemplate = it }) }
             page(Routes.TENANTS) { b, _ -> TenantsScreen(b, open) }
             page(Routes.MONEY) { b, _ -> MoneyScreen(b, open) }
             page(Routes.MORE) { b, _ -> MoreScreen(b, online, switch, open) }
