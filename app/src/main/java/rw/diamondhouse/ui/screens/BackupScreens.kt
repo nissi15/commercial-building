@@ -172,7 +172,7 @@ fun AccountPanel(
     val work = remember { Work() }
     var sure by rememberSaveable { mutableStateOf(false) }
     val signedIn = state.step != BackupStep.NotSetUp && state.step != BackupStep.SignedOut
-    CornerPanel("Account", close) { shut ->
+    CornerPanel("Account", close, icon = Lucide.UserRound) { shut ->
         val go: (String) -> Unit = { route -> shut { open(route) } }
         DhCard(Modifier.fillMaxWidth()) {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {

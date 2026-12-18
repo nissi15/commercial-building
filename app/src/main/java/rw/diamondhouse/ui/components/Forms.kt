@@ -439,6 +439,7 @@ fun CornerPanel(
     close: () -> Unit,
     subtitle: String? = null,
     eyebrow: String? = null,
+    icon: ImageVector? = null,
     content: @Composable ColumnScope.(shut: (then: () -> Unit) -> Unit) -> Unit,
 ) {
     val grow = remember { androidx.compose.animation.core.Animatable(0f) }
@@ -479,9 +480,26 @@ fun CornerPanel(
                     }
                     .layeredShadow(RoundedCornerShape(corner), 1.6f)
                     .clip(RoundedCornerShape(corner))
-                    .background(Dh.Canvas)
+                    // Starts the colour of the round button, then turns into the panel.
+                    .background(androidx.compose.ui.graphics.lerp(Dh.Circle, Dh.Canvas, (p / 0.4f).coerceIn(0f, 1f)))
                     .clickable(remember { androidx.compose.foundation.interaction.MutableInteractionSource() }, null) {},
             ) {
+                // The button's icon, right where the button was: it shrinks and fades as the panel grows
+                // out of it, and comes back as the panel closes into it.
+                if (icon != null) {
+                    val gone = (p / 0.3f).coerceIn(0f, 1f)
+                    if (gone < 1f) Box(Modifier.align(Alignment.TopEnd).size(start), contentAlignment = Alignment.Center) {
+                        Icon(
+                            icon, null, tint = Dh.Primary,
+                            modifier = Modifier.size(19.dp).graphicsLayer {
+                                alpha = 1f - gone
+                                val k = 1f - 0.45f * gone
+                                scaleX = k; scaleY = k
+                                rotationZ = -12f * gone
+                            },
+                        )
+                    }
+                }
                 Column(
                     Modifier.width(full).heightIn(max = tallest)
                         .graphicsLayer { alpha = ((p - 0.45f) / 0.55f).coerceIn(0f, 1f) }

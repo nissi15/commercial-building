@@ -357,6 +357,7 @@ private fun AlertsIsland(
         "Notifications", close,
         subtitle = if (fresh == 0) "All caught up" else null,
         eyebrow = if (fresh == 0) null else "$fresh new",
+        icon = Lucide.Bell,
     ) { shut ->
         if (fresh == 0) DhCard(Modifier.fillMaxWidth()) {
             Column(Modifier.fillMaxWidth().padding(vertical = 10.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp)) {
