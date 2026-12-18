@@ -307,7 +307,7 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
     }
 }
 
-/** The floating pill bar from the design: four icons, the active one on a grey circle. */
+/** The floating pill bar from the design: four icons, the active one white on a black circle. */
 @Composable
 private fun androidx.compose.foundation.layout.BoxScope.FloatingNav(current: String?, go: (String) -> Unit) {
     Row(
@@ -326,12 +326,14 @@ private fun androidx.compose.foundation.layout.BoxScope.FloatingNav(current: Str
     ) {
         tabs.forEach { tab ->
             val on = tab.route == current
+            val circle by androidx.compose.animation.animateColorAsState(if (on) Dh.Primary else Color.White, androidx.compose.animation.core.tween(220), label = "tab")
+            val tint by androidx.compose.animation.animateColorAsState(if (on) Color.White else Dh.Muted, androidx.compose.animation.core.tween(220), label = "tab icon")
             Box(
                 Modifier.tactile({ go(tab.route) }, 0.88f).size(50.dp).clip(CircleShape)
-                    .background(if (on) Dh.TabOn else Color.Transparent)
+                    .background(circle)
                     .semantics { selected = on; role = Role.Tab },
                 contentAlignment = Alignment.Center,
-            ) { Icon(tab.icon, tab.label, tint = if (on) Dh.Ink else Dh.Muted, modifier = Modifier.size(22.dp)) }
+            ) { Icon(tab.icon, tab.label, tint = tint, modifier = Modifier.size(22.dp)) }
         }
     }
 }
