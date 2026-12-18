@@ -55,11 +55,11 @@ class PaymentFlowTest : WholeApp() {
         tap("Record payment"); see("Choose tenant"); shot("02-choose")
         tap("Kivu Studio", scroll = true); see("Amount received")
         app.onNodeWithContentDescription("Amount received").performTextClearance()
-        tap("Save payment"); see("Enter the amount received")
+        slide("Hold to save payment"); see("Enter the amount received")
         app.onNodeWithContentDescription("Amount received").performTextInput("100000")
         see("50,000 RWF"); shot("03-record")
 
-        tap("Save payment"); see("Payment saved"); see("DH-12046"); see("50,000 RWF"); shot("04-saved")
+        slide("Hold to save payment"); see("Payment saved"); see("DH-12046"); see("50,000 RWF"); shot("04-saved")
         tap("View receipt"); see("January 2027"); shot("05-receipt")
         drawReceipt("DH-12046", "receipt-page")
         tap("Reverse payment"); see("After reversal"); shot("06-reverse")
@@ -75,7 +75,7 @@ class PaymentFlowTest : WholeApp() {
         tapIcon("Tenants"); tap("Kivu Studio", scroll = true); see("Last 12 months"); shot("08-tenant")
         tap("Pay")
         see("Amount received") // starts at the 150,000 owed
-        tap("Save payment"); see("Payment saved"); tap("Done")
+        slide("Hold to save payment"); see("Payment saved"); tap("Done")
         see("Last 12 months")
         tapIcon("Home"); see("8,550,000"); see("37 of 45")
     }

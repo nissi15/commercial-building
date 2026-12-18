@@ -76,6 +76,7 @@ import rw.diamondhouse.ui.components.TicketShape
 import rw.diamondhouse.ui.components.dateText
 import rw.diamondhouse.ui.components.rwf
 import rw.diamondhouse.ui.icons.Doodles
+import rw.diamondhouse.ui.components.HoldToConfirm
 import rw.diamondhouse.ui.icons.Lucide
 import rw.diamondhouse.ui.shareReceipt
 import rw.diamondhouse.ui.theme.Dh
@@ -118,11 +119,11 @@ fun PayScreen(
         back,
         bottom = {
             error?.let { Note(it, error = true) }
-            PrimaryButton("Save payment", {
+            HoldToConfirm("Hold to save payment", {
                 error = null
                 if (amount <= 0) error = "Enter the amount received"
                 else save(PaymentDraft(tenantId, amount, date, method, reference, applyFrom)) { error = it }
-            }, icon = Lucide.Save)
+            })
         },
     ) {
         ScreenTitle("Record payment", "${t.name} · ${t.room}")

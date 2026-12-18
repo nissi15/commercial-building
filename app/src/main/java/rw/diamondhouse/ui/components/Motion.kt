@@ -100,6 +100,10 @@ import kotlinx.coroutines.launch
 import rw.diamondhouse.ui.icons.Lucide
 import rw.diamondhouse.ui.theme.Dh
 import kotlin.math.roundToInt
+import androidx.compose.animation.core.LinearEasing
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.input.pointer.pointerInput
 
 /**
  * An amount whose digits roll to the new value, like a counter. Digits are matched from the right,
@@ -191,6 +195,71 @@ fun SlideToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Mo
                 ),
             contentAlignment = Alignment.Center,
         ) { Icon(icon, null, tint = if (danger) Dh.Danger else Color.White, modifier = Modifier.size(20.dp)) }
+    }
+}
+
+/**
+ * Hold to confirm, like "hold to pay": keep a finger on it and orange fills it from the left, with a
+ * small tick every quarter. Let go early and it drains back. Once full, it springs back to size,
+ * shows a tick and runs [onConfirm]. Screen readers (and tests) can still activate it as one button.
+ */
+@Composable
+fun HoldToConfirm(label: String, onConfirm: () -> Unit, modifier: Modifier = Modifier, icon: ImageVector = Lucide.Save, holdMillis: Int = 1100) {
+    val scope = rememberCoroutineScope()
+    val haptics = LocalHapticFeedback.current
+    val fill = remember { Animatable(0f) }
+    val press = remember { Animatable(1f) }
+    var done by remember { mutableStateOf(false) }
+    val confirm = {
+        haptics.performHapticFeedback(HapticFeedbackType.LongPress)
+        onConfirm()
+    }
+    Box(
+        modifier.fillMaxWidth().height(51.dp)
+            .graphicsLayer { scaleX = press.value; scaleY = press.value }
+            .clip(CircleShape).background(Dh.Primary)
+            .semantics(mergeDescendants = true) { role = Role.Button; onClick(label) { confirm(); true } }
+            .pointerInput(Unit) {
+                detectTapGestures(onPress = {
+                    if (done) return@detectTapGestures
+                    val run = scope.launch {
+                        launch { press.animateTo(0.96f, spring(0.6f, 500f)) }
+                        launch {
+                            repeat(3) {
+                                delay(holdMillis / 4L)
+                                haptics.performHapticFeedback(HapticFeedbackType.TextHandleMove)
+                            }
+                        }
+                        fill.animateTo(1f, tween(((1f - fill.value) * holdMillis).toInt().coerceAtLeast(1), easing = LinearEasing))
+                        done = true
+                        launch { press.animateTo(1f, spring(0.35f, 600f)) }
+                        confirm()
+                        // Back to the start in case the page stays, for example after an error.
+                        delay(900)
+                        fill.snapTo(0f); done = false
+                    }
+                    tryAwaitRelease()
+                    if (!done) {
+                        run.cancel()
+                        scope.launch { press.animateTo(1f, spring(0.5f, 500f)) }
+                        scope.launch { fill.animateTo(0f, tween(260, easing = EaseInOutCubic)) }
+                    }
+                })
+            },
+        contentAlignment = Alignment.Center,
+    ) {
+        Box(Modifier.align(Alignment.CenterStart).fillMaxHeight().fillMaxWidth(fill.value).background(Dh.Accent))
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            AnimatedContent(done, label = "hold icon", transitionSpec = {
+                (scaleIn(spring(0.45f, 600f)) + fadeIn(tween(120))) togetherWith (scaleOut(tween(100)) + fadeOut(tween(100)))
+            }) { finished ->
+                Icon(if (finished) Lucide.Check else icon, null, tint = Color.White, modifier = Modifier.size(19.dp))
+            }
+            Text(
+                if (fill.value > 0f && !done) "Keep holding" else label,
+                style = MaterialTheme.typography.labelLarge, color = Color.White, maxLines = 1, modifier = Modifier.padding(start = 8.dp),
+            )
+        }
     }
 }
 
