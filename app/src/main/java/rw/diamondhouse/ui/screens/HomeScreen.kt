@@ -92,6 +92,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import rw.diamondhouse.data.BackupState
 import rw.diamondhouse.domain.Books
+import rw.diamondhouse.domain.Due
+import rw.diamondhouse.domain.dueThisWeek
 import rw.diamondhouse.domain.RentStatus
 import rw.diamondhouse.ui.Routes
 import rw.diamondhouse.ui.components.ButtonStyle
@@ -129,7 +131,7 @@ fun HomeScreen(
     TabPage(header = {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
             Text("Diamond House", style = MaterialTheme.typography.headlineLarge, modifier = Modifier.weight(1f))
-            BellButton(alerts.isNotEmpty()) { alertsOpen = true }
+            BellButton(alerts.isNotEmpty(), alerts.size) { alertsOpen = true }
         }
     }) {
         StackedCard(Dh.Primary, padding = PaddingValues(start = 20.dp, end = 20.dp, top = 18.dp, bottom = 20.dp)) {
@@ -316,13 +318,14 @@ private fun alertsFor(books: Books, backup: BackupState): List<Alert> = buildLis
 
 /** The bell. An orange dot when something needs the manager, and a short ring when the page opens. */
 @Composable
-private fun BellButton(dot: Boolean, onClick: () -> Unit) {
+private fun BellButton(dot: Boolean, count: Int = if (dot) 1 else 0, onClick: () -> Unit) {
     val swing = remember { Animatable(0f) }
-    LaunchedEffect(dot) {
-        if (dot) {
-            delay(500)
+    // Rings when the page opens and twice more after a pause, and again whenever something new comes in.
+    LaunchedEffect(dot, count) {
+        if (dot) repeat(3) { time ->
+            delay(if (time == 0) 500 else 4_000)
             // A small tilt the other way first, then the ring.
-            for (angle in listOf(-5f, 16f, -13f, 9f, -6f, 3f, 0f)) swing.animateTo(angle, tween(85))
+            for (angle in listOf(-6f, 18f, -15f, 12f, -9f, 6f, -3f, 0f)) swing.animateTo(angle, tween(80))
         }
     }
     Box(Modifier.tactile(onClick, 0.9f).size(44.dp).clip(CircleShape).background(Dh.Circle), contentAlignment = Alignment.Center) {
@@ -415,24 +418,6 @@ private fun agoWord(today: LocalDate, d: LocalDate): String = when {
     d == today.minusDays(1) -> "Yesterday"
     d.isAfter(today.minusDays(7)) -> d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.UK)
     else -> dateText(d).substringBeforeLast(' ')
-}
-
-/** Rent coming due: a tenant, the day it is due, and what is still to pay for that month. */
-private class Due(val tenant: TenantRow, val on: LocalDate, val amount: Long)
-
-/** Unpaid rent falling due from today to six days on. Rent already late is not here; the bell and Payments due cover it. */
-private fun dueThisWeek(books: Books): List<Due> {
-    val first = books.today
-    val last = first.plusDays(6)
-    val months = listOf(YearMonth.from(first), YearMonth.from(last)).distinct()
-    return books.tenants.flatMap { t ->
-        val lines = books.statement(t.id)?.months?.associateBy { it.month } ?: emptyMap()
-        months.mapNotNull { m ->
-            val day = books.dueDate(t.id, m) ?: return@mapNotNull null
-            val owing = lines[m]?.owing ?: 0
-            if (owing > 0 && !day.isBefore(first) && !day.isAfter(last)) Due(t, day, owing) else null
-        }
-    }.sortedWith(compareBy<Due> { it.on }.thenByDescending { it.amount })
 }
 
 private fun dayWord(today: LocalDate, d: LocalDate) = when (d) {

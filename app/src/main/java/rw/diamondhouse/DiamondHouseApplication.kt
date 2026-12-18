@@ -8,6 +8,7 @@ import kotlinx.coroutines.launch
 import rw.diamondhouse.data.Backup
 import rw.diamondhouse.data.BackupWorker
 import rw.diamondhouse.data.Cloud
+import rw.diamondhouse.data.NudgeWorker
 import rw.diamondhouse.data.Repository
 import rw.diamondhouse.data.Settings
 import rw.diamondhouse.data.db.DhDatabase
@@ -27,6 +28,8 @@ class DiamondHouseApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        // Tests without WorkManager set up skip it.
+        runCatching { NudgeWorker.everyMorning(this) }
         appScope.launch {
             repository.seedIfEmpty()
             backup.start()

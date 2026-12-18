@@ -122,7 +122,7 @@ private fun Bundle.month(): YearMonth? = getString("month")?.takeIf { it.isNotEm
 private fun number(name: String) = navArgument(name) { type = NavType.LongType; defaultValue = -1L }
 
 @Composable
-fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Factory)) {
+fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Factory), opened: String? = null, onOpened: () -> Unit = {}) {
     val books by vm.books.collectAsStateWithLifecycle()
     val online by vm.backup.state.collectAsStateWithLifecycle()
     var justSignedIn by rememberSaveable { mutableStateOf(false) }
@@ -141,6 +141,10 @@ fun DiamondHouseApp(vm: BooksViewModel = viewModel(factory = BooksViewModel.Fact
     var period by rememberSaveable { mutableStateOf("") }
     val switch: (Boolean) -> Unit = { on -> vm.online({}, {}) { switch(on) } }
     // A new phone goes straight to the building waiting online.
+    // A tapped notification opens its page.
+    LaunchedEffect(opened) {
+        if (opened != null) { if (opened != "home") open(opened); onOpened() }
+    }
     LaunchedEffect(justSignedIn) {
         if (justSignedIn && vm.backup.state.value.asks) open(Routes.BACKUP)
         justSignedIn = false

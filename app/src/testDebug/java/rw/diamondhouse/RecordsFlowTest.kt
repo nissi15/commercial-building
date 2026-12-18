@@ -12,6 +12,7 @@ import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performTouchInput
 import androidx.compose.ui.test.swipeLeft
 import androidx.compose.ui.test.swipeRight
+import kotlinx.coroutines.flow.first
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -124,5 +125,25 @@ class RecordsFlowTest : WholeApp() {
     @Test fun bellOpensWhatNeedsAttention() {
         tapIcon("Notifications"); see("Needs attention"); see("2 repairs are open"); shot("r71-bell")
         tap("2 repairs are open"); see("Maintenance")
+    }
+
+    @Test fun morningNotificationsAskAboutRentAndOpenTheirPage() {
+        see("Due this week")
+        val house = app.activity.application as DiamondHouseApplication
+        val books = kotlinx.coroutines.runBlocking { house.repository.books.first() }
+        val nudges = rw.diamondhouse.domain.morningNudges(books, { rw.diamondhouse.ui.components.rwf(it) }, "due", "home")
+        // The sample day has nobody due today, one tenant due tomorrow, and six late.
+        assertTrue(nudges.none { it.id == 1 })
+        assertTrue(nudges.any { it.title.endsWith("rent is due tomorrow") && it.route == "home" })
+        assertTrue(nudges.any { it.title == "6 tenants are late" && it.route == "due" })
+        shadowOf(house).grantPermissions(android.Manifest.permission.POST_NOTIFICATIONS)
+        rw.diamondhouse.data.NudgeWorker.show(house, nudges.map { Triple(it.id, it.title to it.text, it.route) })
+        val shown = shadowOf(house.getSystemService(android.app.NotificationManager::class.java)).allNotifications
+        assertEquals(nudges.size, shown.size)
+        // Tapping one opens its page.
+        app.runOnUiThread {
+            app.activity.onNewIntent(Intent(house, MainActivity::class.java).putExtra(rw.diamondhouse.data.NudgeWorker.OPEN, "due"))
+        }
+        see("Prepare reminders")
     }
 }
