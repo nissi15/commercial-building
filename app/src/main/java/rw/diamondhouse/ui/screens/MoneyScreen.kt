@@ -88,14 +88,8 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
             Figure(Lucide.Wallet, "Expenses", month.expenses, Modifier.weight(1f)) { open(Routes.expenses(month.month)) }
         }
 
-        if (month.closed) {
-            ListCard(listOf(month)) { m ->
-                ListRow(
-                    "${m.label} is closed", "${m.payments} payments · ${rwf(m.received)} RWF",
-                    Lucide.CalendarCheck, onClick = { open(Routes.month(m.month)) }, chevron = true,
-                )
-            }
-        } else if (month.month < books.current.month) ListCard(listOf(month)) { m ->
+        // A past month not yet closed offers to close it. A closed one shows nothing extra: Kept and Unpaid say it all.
+        if (!month.closed && month.month < books.current.month) ListCard(listOf(month)) { m ->
             ListRow("Close ${m.label}", "Check the totals and lock the month", Lucide.CalendarCheck, onClick = { open(Routes.month(m.month)) }, chevron = true)
         }
 

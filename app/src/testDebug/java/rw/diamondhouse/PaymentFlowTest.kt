@@ -132,7 +132,7 @@ class PaymentFlowTest : WholeApp() {
 
     @Test fun moneyShowsWhatIsUnpaidForTheChosenMonth() {
         tapIcon("Money"); see("Unpaid"); see("2.1M"); see("18 Jan · MoMo")
-        pickBar("December 2026"); see("December 2026 is closed"); shot("17-money-closed")
+        pickBar("December 2026"); see("December 2026"); shot("17-money-closed")
         pickBar("January 2027"); tap("Unpaid"); see("Payments due")
     }
 
