@@ -37,6 +37,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.role
 import androidx.compose.ui.semantics.selected
 import androidx.compose.ui.semantics.semantics
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -105,38 +106,64 @@ fun MoneyScreen(books: Books, open: (String) -> Unit) {
     }
 }
 
-/** Up to 12 thin bars, latest on the right. Tap one to pick its month; the picked one is black. */
+/**
+ * A year of candles, latest real month near the right and the next months after it.
+ * Each candle's track is the month's rent; it fills up to the share of that rent that was paid,
+ * so a month paid in full is a full candle. Past months are black, this month is orange and the
+ * months still to come are only a grey track. Tap a past or current month to pick it.
+ */
 @Composable
 private fun MonthBars(months: List<MonthSummary>, picked: Int, onPick: (Int) -> Unit) {
-    val slots = maxOf(months.size, 6)
-    val max = months.maxOf { maxOf(it.received, it.expected) }.coerceAtLeast(1).toFloat()
+    val shown = months.takeLast(9)
+    val skip = months.size - shown.size
+    val ahead = (1..(12 - shown.size)).map { shown.last().month.plusMonths(it.toLong()) }
     DhCard(padding = PaddingValues(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 12.dp), spacing = 8.dp) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("Rent collected", style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
             Text(months[picked].label, style = MaterialTheme.typography.labelMedium)
         }
         Row(Modifier.fillMaxWidth().height(118.dp).reveal(), verticalAlignment = Alignment.Bottom) {
-            repeat(slots - months.size) { Spacer(Modifier.weight(1f)) }
-            months.forEachIndexed { i, m ->
+            shown.forEachIndexed { j, m ->
+                val i = j + skip
                 val on = i == picked
-                val share by animateFloatAsState((m.received / max).coerceIn(0.04f, 1f), tween(450, easing = EaseInOutCubic), label = "bar")
-                Column(
-                    Modifier.weight(1f).fillMaxHeight().pressable { onPick(i) }
-                        .semantics { selected = on; role = Role.Tab; contentDescription = "${m.label}, ${rwf(m.received)} RWF" },
-                    horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom,
-                ) {
-                    Box(
-                        Modifier.fillMaxHeight(share * 0.82f).width(16.dp)
-                            .clip(CircleShape).background(if (on) Dh.Primary else Color(0xFFD5D6DB)),
-                    )
-                    Spacer(Modifier.height(6.dp))
-                    Text(
-                        m.short.take(1), textAlign = TextAlign.Center,
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = if (on) Dh.Ink else Dh.Muted,
-                    )
+                val now = j == shown.lastIndex
+                val paid = when {
+                    m.expected > 0 -> (m.covered.toFloat() / m.expected).coerceIn(0f, 1f)
+                    m.received > 0 -> 1f
+                    else -> 0f
                 }
+                val share by animateFloatAsState(paid, tween(450, easing = EaseInOutCubic), label = "candle")
+                Candle(
+                    m.short.take(1), share, if (now) Dh.Accent else Dh.Primary, on,
+                    Modifier.weight(1f).pressable { onPick(i) }
+                        .semantics { selected = on; role = Role.Tab; contentDescription = "${m.label}, ${(paid * 100).toInt()}% of the rent paid" },
+                )
+            }
+            ahead.forEach { m ->
+                Candle(m.month.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.UK).take(1), 0f, Dh.Primary, false, Modifier.weight(1f))
             }
         }
+    }
+}
+
+/** One month: a grey track, filled from the bottom by [share], with the month's letter under it. */
+@Composable
+private fun Candle(letter: String, share: Float, color: Color, on: Boolean, modifier: Modifier) {
+    Column(modifier.fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
+        Box(
+            Modifier.weight(1f).width(16.dp).clip(CircleShape).background(Dh.GaugeEmpty),
+            contentAlignment = Alignment.BottomCenter,
+        ) {
+            if (share > 0f) Box(Modifier.fillMaxWidth().fillMaxHeight(share.coerceAtLeast(0.1f)).clip(CircleShape).background(color))
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(
+            letter, textAlign = TextAlign.Center,
+            style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp, fontWeight = if (on) FontWeight.Bold else FontWeight.Normal),
+            color = if (on) Dh.Ink else Dh.Muted,
+        )
+        // A small dot under the month that is picked.
+        Box(Modifier.padding(top = 3.dp).size(4.dp).clip(CircleShape).background(if (on) Dh.Ink else Color.Transparent))
     }
 }
 

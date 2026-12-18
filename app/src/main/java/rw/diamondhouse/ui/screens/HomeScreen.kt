@@ -344,7 +344,7 @@ private fun BellButton(dot: Boolean, count: Int = if (dot) 1 else 0, onClick: ()
 /**
  * The bell's panel. It grows out of the bell in the top right corner, like the reference video.
  * New things come first (rent due soon, with a quick Remind, then what needs the manager), then how
- * this month's rent is going, then the latest payments. The more there is, the taller it grows,
+ * this month's rent is going.  The more there is, the taller it grows,
  * up to nearly the whole screen, and then it scrolls.
  */
 @Composable
@@ -402,24 +402,7 @@ private fun AlertsIsland(
                 }
             }
         }
-        val recent = books.payments.filter { !it.reversed }.sortedByDescending { it.receivedOn }.take(6)
-        if (recent.isNotEmpty()) {
-            Text("Earlier", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = 4.dp, top = 4.dp))
-            ListCard(recent) { p ->
-                ListRow(p.tenant, "${agoWord(today, p.receivedOn)} · Room ${p.room}", Lucide.ArrowDownLeft, onClick = { shut { open(Routes.receipt(p.id)) } }) {
-                    Text("+${rwf(p.amount)}", style = MaterialTheme.typography.titleSmall, color = Dh.Synced)
-                }
-            }
-        }
     }
-}
-
-/** "Today", "Yesterday", a weekday within the week, else the date. */
-private fun agoWord(today: LocalDate, d: LocalDate): String = when {
-    d == today -> "Today"
-    d == today.minusDays(1) -> "Yesterday"
-    d.isAfter(today.minusDays(7)) -> d.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.UK)
-    else -> dateText(d).substringBeforeLast(' ')
 }
 
 private fun dayWord(today: LocalDate, d: LocalDate) = when (d) {
