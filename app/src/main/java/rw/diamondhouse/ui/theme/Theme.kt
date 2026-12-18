@@ -29,7 +29,8 @@ object Dh {
     /** Behind something chosen. */
     val AccentSoft = Color(0xFFFFE4D6)
     val Chip = Color(0xFFECECEF)
-    val Circle = Color(0xFFEBECF0)
+    /** Behind the small round buttons (back, plus, bell). Dark enough to stand out on the page. */
+    val Circle = Color(0xFFDCDDE4)
     /** Behind the open tab in the bottom bar. Darker than Circle so it shows on a phone outdoors. */
     val TabOn = Color(0xFFDADBE2)
     val Alt = Color(0xFFE2E3E9)

@@ -278,7 +278,7 @@ fun Segmented(options: List<String>, selected: Int, onSelect: (Int) -> Unit, mod
 
 @Composable
 fun Glyph(icon: ImageVector, size: Dp = 38.dp) {
-    Box(Modifier.size(size).clip(CircleShape).background(Dh.Circle), contentAlignment = Alignment.Center) {
+    Box(Modifier.size(size).clip(CircleShape).background(Dh.Chip), contentAlignment = Alignment.Center) {
         Icon(icon, null, tint = Dh.Primary, modifier = Modifier.size(size * 0.45f))
     }
 }
