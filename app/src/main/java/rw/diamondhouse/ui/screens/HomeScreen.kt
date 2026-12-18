@@ -124,8 +124,9 @@ fun HomeScreen(
     val alerts = remember(books, backup) { alertsFor(books, backup) }
     val week = remember(books) { dueThisWeek(books) }
     var weekOpen by rememberSaveable { mutableStateOf(false) }
+    var weekDay by rememberSaveable { mutableStateOf<String?>(null) }
     var remindIds by rememberSaveable { mutableStateOf<List<Long>?>(null) }
-    if (weekOpen) DueWeekSheet(books, week, { weekOpen = false }, { remindIds = it; weekOpen = false }, open)
+    if (weekOpen) DueWeekSheet(books, week, weekDay, { weekOpen = false }, { remindIds = it; weekOpen = false }, open)
     if (alertsOpen) AlertsIsland(books, alerts, week, { alertsOpen = false }, open) { remindIds = listOf(it) }
     remindIds?.let { ids -> ReminderSheet(books, ids, template, saveTemplate) { remindIds = null } }
     TabPage(header = {
@@ -201,7 +202,7 @@ fun HomeScreen(
             Gauge(paid, total, late)
         }
 
-        DueWeekCard(books, week, { weekOpen = true }) { remindIds = listOf(it) }
+        DueWeekCard(books, week) { weekDay = it; weekOpen = true }
 
         DhCard(onClick = { open(Routes.reminders()) }, padding = PaddingValues(horizontal = 17.dp, vertical = 15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -429,7 +430,7 @@ private fun dayWord(today: LocalDate, d: LocalDate) = when (d) {
 
 /** The week ahead on Home: how many are due, how many today, and a bar for each of the next seven days. */
 @Composable
-private fun DueWeekCard(books: Books, week: List<Due>, onClick: () -> Unit, remind: (Long) -> Unit) {
+private fun DueWeekCard(books: Books, week: List<Due>, onClick: (day: String?) -> Unit) {
     val today = books.today
     val days = (0..6).map { today.plusDays(it.toLong()) }
     val dim = Color.White.copy(alpha = 0.55f)
@@ -437,7 +438,7 @@ private fun DueWeekCard(books: Books, week: List<Due>, onClick: () -> Unit, remi
     val people = week.map { it.tenant.id }.distinct().size
     Column(
         Modifier.fillMaxWidth().layeredShadow(shape, 1.2f).clip(shape).background(cardGradient(Dh.Primary))
-            .tactile(onClick, 0.98f).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+            .tactile({ onClick(null) }, 0.98f).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
     ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Lucide.CalendarDays, null, tint = Color.White, modifier = Modifier.size(18.dp))
@@ -467,7 +468,9 @@ private fun DueWeekCard(books: Books, week: List<Due>, onClick: () -> Unit, remi
                     )
                     Spacer(Modifier.height(6.dp))
                     Box(
-                        Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                        // A day with rent due opens the list on that day.
+                        Modifier.fillMaxWidth().aspectRatio(1f).then(if (sum > 0) Modifier.tactile({ onClick(d.toString()) }, 0.9f) else Modifier)
+                            .clip(RoundedCornerShape(12.dp))
                             .background(if (isToday) Dh.Accent else if (sum > 0) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
                             .border(1.dp, if (isToday) Dh.Accent else Color.White.copy(alpha = if (sum > 0) 0.35f else 0.14f), RoundedCornerShape(12.dp)),
                         contentAlignment = Alignment.Center,
@@ -483,49 +486,15 @@ private fun DueWeekCard(books: Books, week: List<Due>, onClick: () -> Unit, remi
                 }
             }
         }
-        val first = week.minByOrNull { it.on }
-        if (first != null) {
-            val same = week.filter { it.on == first.on }.map { it.tenant.id }.distinct().size - 1
-            Spacer(Modifier.height(14.dp))
-            Row(
-                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f))
-                    .padding(start = 10.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Box(Modifier.size(34.dp).clip(CircleShape).background(Dh.Accent), contentAlignment = Alignment.Center) {
-                    Text(initials(first.tenant.name), style = MaterialTheme.typography.labelMedium, color = Color.White)
-                }
-                Column(Modifier.weight(1f).padding(start = 10.dp)) {
-                    Text(
-                        "Next: ${first.tenant.name}" + if (same > 0) " +$same" else "",
-                        style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    val whenWord = when (first.on) {
-                        today -> "Today"
-                        today.plusDays(1) -> "Tomorrow"
-                        else -> first.on.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.UK)
-                    }
-                    Text("$whenWord · Room ${first.tenant.room} · ${rwfShort(first.amount)}", style = MaterialTheme.typography.bodySmall, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                }
-                Text(
-                    "Remind", style = MaterialTheme.typography.labelMedium, color = Dh.Primary,
-                    modifier = Modifier.padding(start = 8.dp).tactile({ remind(first.tenant.id) }).clip(CircleShape)
-                        .background(Color.White).padding(horizontal = 13.dp, vertical = 8.dp),
-                )
-            }
-        }
     }
 }
 
-private fun initials(name: String): String =
-    name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
-
 /** The week, slid up: a row of days to pick from, and the tenants due on each, with Remind beside each one. */
 @Composable
-private fun DueWeekSheet(books: Books, week: List<Due>, close: () -> Unit, remind: (List<Long>) -> Unit, open: (String) -> Unit) {
+private fun DueWeekSheet(books: Books, week: List<Due>, startDay: String?, close: () -> Unit, remind: (List<Long>) -> Unit, open: (String) -> Unit) {
     val today = books.today
     val days = (0..6).map { today.plusDays(it.toLong()) }
-    var picked by rememberSaveable { mutableStateOf<String?>(null) }
+    var picked by rememberSaveable { mutableStateOf(startDay) }
     val shown = picked?.let { p -> week.filter { it.on.toString() == p } } ?: week
     FormSheet("Due this week", close) {
         Text(
