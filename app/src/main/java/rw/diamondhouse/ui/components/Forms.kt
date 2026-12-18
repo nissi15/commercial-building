@@ -405,7 +405,7 @@ fun FocusDialog(
                     Text(title, style = MaterialTheme.typography.headlineSmall)
                     if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodySmall)
                 }
-                CircleButton(Lucide.X, "Close", close)
+                DismissButton(close)
             }
             content(close)
         }
@@ -498,7 +498,7 @@ fun CornerPanel(
                             Text(title, style = MaterialTheme.typography.headlineLarge)
                             if (subtitle != null) Text(subtitle, style = MaterialTheme.typography.bodyMedium)
                         }
-                        CircleButton(Lucide.X, "Close", { shut {} })
+                        DismissButton({ shut {} })
                     }
                     Column(Modifier.padding(end = 6.dp), verticalArrangement = Arrangement.spacedBy(11.dp)) { content(shut) }
                 }

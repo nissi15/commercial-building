@@ -212,6 +212,19 @@ fun CircleButton(icon: ImageVector, description: String, onClick: () -> Unit, mo
     ) { Icon(icon, description, tint = Dh.Primary, modifier = Modifier.size(19.dp)) }
 }
 
+/** A grey "× Dismiss" pill for closing a panel or pop-up. Screen readers hear "Close". */
+@Composable
+fun DismissButton(onClick: () -> Unit, modifier: Modifier = Modifier) {
+    Row(
+        modifier.tactile(onClick, 0.92f).clip(CircleShape).background(Dh.Circle)
+            .padding(start = 12.dp, end = 15.dp, top = 9.dp, bottom = 9.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(rw.diamondhouse.ui.icons.Lucide.X, "Close", tint = Dh.Primary, modifier = Modifier.size(16.dp))
+        Text("Dismiss", style = MaterialTheme.typography.labelLarge, color = Dh.Primary, modifier = Modifier.padding(start = 6.dp))
+    }
+}
+
 enum class TagTone { Neutral, Good, Warn }
 
 @Composable

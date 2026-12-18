@@ -17,6 +17,11 @@ import rw.diamondhouse.ui.components.ListRow
 import rw.diamondhouse.ui.components.Note
 import rw.diamondhouse.ui.components.dateText
 import rw.diamondhouse.ui.components.tactile
+import rw.diamondhouse.ui.components.cardGradient
+import rw.diamondhouse.ui.components.layeredShadow
+import rw.diamondhouse.ui.components.rwfShort
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.animation.core.EaseInOutCubic
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.animation.core.Animatable
@@ -194,7 +199,7 @@ fun HomeScreen(
             Gauge(paid, total, late)
         }
 
-        DueWeekCard(books, week) { weekOpen = true }
+        DueWeekCard(books, week, { weekOpen = true }) { remindIds = listOf(it) }
 
         DhCard(onClick = { open(Routes.reminders()) }, padding = PaddingValues(horizontal = 17.dp, vertical = 15.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
@@ -438,53 +443,96 @@ private fun dayWord(today: LocalDate, d: LocalDate) = when (d) {
 
 /** The week ahead on Home: how many are due, how many today, and a bar for each of the next seven days. */
 @Composable
-private fun DueWeekCard(books: Books, week: List<Due>, onClick: () -> Unit) {
+private fun DueWeekCard(books: Books, week: List<Due>, onClick: () -> Unit, remind: (Long) -> Unit) {
     val today = books.today
     val days = (0..6).map { today.plusDays(it.toLong()) }
-    val perDay = days.map { d -> week.count { it.on == d } }
-    val most = perDay.maxOrNull()?.coerceAtLeast(1) ?: 1
-    val todayCount = perDay[0]
-    DhCard(onClick = onClick, padding = PaddingValues(start = 18.dp, end = 18.dp, top = 16.dp, bottom = 14.dp), spacing = 0.dp) {
+    val dim = Color.White.copy(alpha = 0.55f)
+    val shape = RoundedCornerShape(24.dp)
+    val people = week.map { it.tenant.id }.distinct().size
+    Column(
+        Modifier.fillMaxWidth().layeredShadow(shape, 1.2f).clip(shape).background(cardGradient(Dh.Primary))
+            .tactile(onClick, 0.98f).padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 16.dp),
+    ) {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Icon(Lucide.CalendarDays, null, modifier = Modifier.size(18.dp))
-            Text("Due this week", style = MaterialTheme.typography.labelLarge, modifier = Modifier.padding(start = 7.dp).weight(1f))
-            Icon(Lucide.ChevronRight, null, tint = Dh.Muted, modifier = Modifier.size(18.dp))
+            Icon(Lucide.CalendarDays, null, tint = Color.White, modifier = Modifier.size(18.dp))
+            Text("Due this week", style = MaterialTheme.typography.labelLarge, color = Color.White, modifier = Modifier.padding(start = 7.dp).weight(1f))
+            Icon(Lucide.ChevronRight, null, tint = dim, modifier = Modifier.size(18.dp))
         }
         Spacer(Modifier.height(10.dp))
         if (week.isEmpty()) {
-            Text("Nobody due this week", style = MaterialTheme.typography.titleMedium)
-            Text("Rent still to come shows here a week ahead", style = MaterialTheme.typography.bodyMedium)
-        } else {
-            Row(verticalAlignment = Alignment.Bottom) {
-                Text("${week.map { it.tenant.id }.distinct().size}", style = MaterialTheme.typography.headlineLarge)
-                Text(
-                    if (week.map { it.tenant.id }.distinct().size == 1) " tenant" else " tenants",
-                    style = MaterialTheme.typography.bodyLarge, modifier = Modifier.padding(bottom = 4.dp),
-                )
-                Spacer(Modifier.weight(1f))
-                Text("${rwf(week.sumOf { it.amount })} RWF", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(bottom = 4.dp))
-            }
-            if (todayCount > 0) Text("$todayCount due today", style = MaterialTheme.typography.labelMedium, color = Dh.Accent)
+            Text("Nobody due this week", style = MaterialTheme.typography.titleMedium, color = Color.White)
+            Text("Rent still to come shows here a week ahead", style = MaterialTheme.typography.bodyMedium, color = dim)
+        } else Row(verticalAlignment = Alignment.Bottom) {
+            Text(rwf(week.sumOf { it.amount }), style = MaterialTheme.typography.headlineLarge, color = Color.White)
+            Text(
+                " RWF · $people ${if (people == 1) "tenant" else "tenants"}",
+                style = MaterialTheme.typography.bodyMedium, color = dim, modifier = Modifier.padding(bottom = 4.dp),
+            )
         }
         Spacer(Modifier.height(14.dp))
-        Row(Modifier.fillMaxWidth().height(58.dp).reveal(), horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.Bottom) {
+        Row(Modifier.fillMaxWidth().reveal(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
             days.forEachIndexed { i, d ->
-                Column(Modifier.weight(1f).fillMaxHeight(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Bottom) {
-                    val n = perDay[i]
-                    Box(
-                        Modifier.fillMaxWidth().height(if (n == 0) 5.dp else (10 + 26 * n / most).dp).clip(RoundedCornerShape(6.dp))
-                            .background(if (i == 0) (if (n == 0) Dh.AccentSoft else Dh.Accent) else if (n == 0) Dh.GaugeEmpty else Dh.Primary),
-                    )
-                    Spacer(Modifier.height(5.dp))
+                val sum = week.filter { it.on == d }.sumOf { it.amount }
+                val isToday = i == 0
+                Column(Modifier.weight(1f), horizontalAlignment = Alignment.CenterHorizontally) {
                     Text(
-                        d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.UK).take(1),
-                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp), color = if (i == 0) Dh.Accent else Dh.Muted,
+                        d.dayOfWeek.getDisplayName(java.time.format.TextStyle.SHORT, java.util.Locale.UK).uppercase(),
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp), color = if (isToday) Dh.Accent else dim,
+                    )
+                    Spacer(Modifier.height(6.dp))
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(12.dp))
+                            .background(if (isToday) Dh.Accent else if (sum > 0) Color.White.copy(alpha = 0.16f) else Color.White.copy(alpha = 0.05f))
+                            .border(1.dp, if (isToday) Dh.Accent else Color.White.copy(alpha = if (sum > 0) 0.35f else 0.14f), RoundedCornerShape(12.dp)),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Text("${d.dayOfMonth}", style = MaterialTheme.typography.titleMedium, color = Color.White)
+                    }
+                    Spacer(Modifier.height(6.dp))
+                    Text(
+                        if (sum > 0) rwfShort(sum) else "0",
+                        style = MaterialTheme.typography.labelSmall.copy(fontSize = 10.sp),
+                        color = if (sum > 0) Color.White else Color.White.copy(alpha = 0.35f),
                     )
                 }
             }
         }
+        val first = week.minByOrNull { it.on }
+        if (first != null) {
+            val same = week.filter { it.on == first.on }.map { it.tenant.id }.distinct().size - 1
+            Spacer(Modifier.height(14.dp))
+            Row(
+                Modifier.fillMaxWidth().clip(RoundedCornerShape(16.dp)).background(Color.White.copy(alpha = 0.08f))
+                    .padding(start = 10.dp, end = 8.dp, top = 9.dp, bottom = 9.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Box(Modifier.size(34.dp).clip(CircleShape).background(Dh.Accent), contentAlignment = Alignment.Center) {
+                    Text(initials(first.tenant.name), style = MaterialTheme.typography.labelMedium, color = Color.White)
+                }
+                Column(Modifier.weight(1f).padding(start = 10.dp)) {
+                    Text(
+                        "Next: ${first.tenant.name}" + if (same > 0) " +$same" else "",
+                        style = MaterialTheme.typography.titleSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    val whenWord = when (first.on) {
+                        today -> "Today"
+                        today.plusDays(1) -> "Tomorrow"
+                        else -> first.on.dayOfWeek.getDisplayName(java.time.format.TextStyle.FULL, java.util.Locale.UK)
+                    }
+                    Text("$whenWord · Room ${first.tenant.room} · ${rwfShort(first.amount)}", style = MaterialTheme.typography.bodySmall, color = dim, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                }
+                Text(
+                    "Remind", style = MaterialTheme.typography.labelMedium, color = Dh.Primary,
+                    modifier = Modifier.padding(start = 8.dp).tactile({ remind(first.tenant.id) }).clip(CircleShape)
+                        .background(Color.White).padding(horizontal = 13.dp, vertical = 8.dp),
+                )
+            }
+        }
     }
 }
+
+private fun initials(name: String): String =
+    name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.take(1).uppercase() }.ifEmpty { "?" }
 
 /** The week, slid up: a row of days to pick from, and the tenants due on each, with Remind beside each one. */
 @Composable
